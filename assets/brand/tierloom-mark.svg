@@ -1,0 +1,22 @@
+<svg width="220" height="220" viewBox="0 0 220 220" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="tierloom-mark-title tierloom-mark-desc">
+  <title id="tierloom-mark-title">Tierloom mark</title>
+  <desc id="tierloom-mark-desc">Layered purple Tierloom app mark on a dark rounded square.</desc>
+  <defs>
+    <filter id="tierloom-mark-shadow" x="26" y="30" width="168" height="168" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feFlood flood-opacity="0" result="BackgroundImageFix"/>
+      <feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+      <feOffset dy="10"/>
+      <feGaussianBlur stdDeviation="10"/>
+      <feComposite in2="hardAlpha" operator="out"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 0.047 0 0 0 0 0.055 0 0 0 0 0.129 0 0 0 0.18 0"/>
+      <feBlend mode="normal" in2="BackgroundImageFix" result="effect1_dropShadow_1_1"/>
+      <feBlend mode="normal" in="SourceGraphic" in2="effect1_dropShadow_1_1" result="shape"/>
+    </filter>
+  </defs>
+  <g filter="url(#tierloom-mark-shadow)">
+    <rect x="46" y="46" width="128" height="128" rx="32" fill="#070816"/>
+    <path d="M62.7 66.3H124.8C127.64 66.3 130.32 67.64 132 69.92L146.36 89.3C149.44 93.46 146.48 99.36 141.3 99.36H85.08C78.72 99.36 72.76 96.26 69.12 91.04L58.52 75.88C55.78 71.98 58.58 66.3 62.7 66.3Z" fill="#7C55FF"/>
+    <path d="M94.16 108.04H139.68C145.06 108.04 147.78 114.54 144 118.38L127.8 134.8C125.74 136.88 122.94 138.04 120.06 138.04H107.9V157.14C107.9 160.28 106.12 163.16 103.3 164.58L85.9 173.32C81.64 175.46 76.64 172.36 76.64 167.58V125.56C76.64 115.88 84.48 108.04 94.16 108.04Z" fill="#9B6CFF"/>
+    <path d="M66.92 71.44H124.16C126.36 71.44 128.44 72.48 129.76 74.24L137.26 84.38H83.8C79.44 84.38 75.32 82.26 72.8 78.7L66.92 71.44Z" fill="#D8CCFF" opacity="0.72"/>
+  </g>
+</svg>
