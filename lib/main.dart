@@ -40,6 +40,7 @@ class TierloomApp extends StatelessWidget {
           themeMode: themeProvider.themeMode,
 
           home: const LoginScreen(),
+          routes: {'/home': (_) => const TierloomShell()},
         );
       },
     );
@@ -151,10 +152,10 @@ class _ThemeSwitcherButton extends StatelessWidget {
   }
 
   static IconData _iconFor(ThemeMode mode) => switch (mode) {
-        ThemeMode.light => Icons.light_mode_outlined,
-        ThemeMode.dark => Icons.dark_mode_outlined,
-        ThemeMode.system => Icons.brightness_auto,
-      };
+    ThemeMode.light => Icons.light_mode_outlined,
+    ThemeMode.dark => Icons.dark_mode_outlined,
+    ThemeMode.system => Icons.brightness_auto,
+  };
 }
 
 class _ThemeMenuOption extends StatelessWidget {
@@ -206,10 +207,14 @@ class _DesignSystemPreviewPage extends StatelessWidget {
               _ColorSwatch(label: 'Secondary', color: cs.secondary),
               _ColorSwatch(label: 'Tertiary', color: cs.tertiary),
               _ColorSwatch(
-                  label: 'PrimaryContainer', color: cs.primaryContainer),
+                label: 'PrimaryContainer',
+                color: cs.primaryContainer,
+              ),
               _ColorSwatch(label: 'Surface', color: cs.surface),
               _ColorSwatch(
-                  label: 'SurfaceHigh', color: cs.surfaceContainerHighest),
+                label: 'SurfaceHigh',
+                color: cs.surfaceContainerHighest,
+              ),
               _ColorSwatch(label: 'Error', color: cs.error),
               _ColorSwatch(label: 'Outline', color: cs.outline),
             ],
@@ -272,25 +277,31 @@ class _DesignSystemPreviewPage extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(children: [
-                    CircleAvatar(
-                      backgroundColor: cs.primaryContainer,
-                      child: Icon(Icons.person, color: cs.primary),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Emma Rivera',
-                              style: theme.textTheme.titleSmall),
-                          Text('@emma.creates',
-                              style: theme.textTheme.bodySmall),
-                        ],
+                  Row(
+                    children: [
+                      CircleAvatar(
+                        backgroundColor: cs.primaryContainer,
+                        child: Icon(Icons.person, color: cs.primary),
                       ),
-                    ),
-                    _StatusBadge(label: 'Active', color: cs.secondary),
-                  ]),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Emma Rivera',
+                              style: theme.textTheme.titleSmall,
+                            ),
+                            Text(
+                              '@emma.creates',
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                      _StatusBadge(label: 'Active', color: cs.secondary),
+                    ],
+                  ),
                   const SizedBox(height: AppSpacing.md),
                   Text(
                     'Lifestyle & wellness creator with 240K followers. '
@@ -298,13 +309,15 @@ class _DesignSystemPreviewPage extends StatelessWidget {
                     style: theme.textTheme.bodyMedium,
                   ),
                   const SizedBox(height: AppSpacing.md),
-                  Row(children: [
-                    _MetricChip(label: '240K', sublabel: 'Followers'),
-                    const SizedBox(width: AppSpacing.sm),
-                    _MetricChip(label: '4.8%', sublabel: 'Engagement'),
-                    const SizedBox(width: AppSpacing.sm),
-                    _MetricChip(label: '12', sublabel: 'Campaigns'),
-                  ]),
+                  Row(
+                    children: [
+                      _MetricChip(label: '240K', sublabel: 'Followers'),
+                      const SizedBox(width: AppSpacing.sm),
+                      _MetricChip(label: '4.8%', sublabel: 'Engagement'),
+                      const SizedBox(width: AppSpacing.sm),
+                      _MetricChip(label: '12', sublabel: 'Campaigns'),
+                    ],
+                  ),
                 ],
               ),
             ),
@@ -315,19 +328,23 @@ class _DesignSystemPreviewPage extends StatelessWidget {
           // ── Chips ────────────────────────────────────────────────────
           Text('Chips', style: theme.textTheme.titleMedium),
           const SizedBox(height: AppSpacing.sm),
-          Wrap(spacing: AppSpacing.sm, runSpacing: AppSpacing.sm, children: [
-            const Chip(label: Text('Fashion')),
-            const Chip(label: Text('Wellness')),
-            Chip(
-              label: const Text('Selected'),
-              backgroundColor: cs.primary.withValues(alpha: 0.12),
-              side: BorderSide(color: cs.primary),
-            ),
-            Chip(
-              avatar: Icon(Icons.verified, size: 16, color: cs.secondary),
-              label: const Text('Verified'),
-            ),
-          ]),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              const Chip(label: Text('Fashion')),
+              const Chip(label: Text('Wellness')),
+              Chip(
+                label: const Text('Selected'),
+                backgroundColor: cs.primary.withValues(alpha: 0.12),
+                side: BorderSide(color: cs.primary),
+              ),
+              Chip(
+                avatar: Icon(Icons.verified, size: 16, color: cs.secondary),
+                label: const Text('Verified'),
+              ),
+            ],
+          ),
 
           const SizedBox(height: AppSpacing.lg),
 
@@ -357,15 +374,15 @@ class _DesignSystemPreviewPage extends StatelessWidget {
   }
 
   static List<Widget> _typographyRows(ThemeData theme) => [
-        _TypographyRow('Headline L', theme.textTheme.headlineLarge!),
-        _TypographyRow('Title L', theme.textTheme.titleLarge!),
-        _TypographyRow('Title M', theme.textTheme.titleMedium!),
-        _TypographyRow('Body L', theme.textTheme.bodyLarge!),
-        _TypographyRow('Body M', theme.textTheme.bodyMedium!),
-        _TypographyRow('Body S', theme.textTheme.bodySmall!),
-        _TypographyRow('Label L', theme.textTheme.labelLarge!),
-        _TypographyRow('Label S', theme.textTheme.labelSmall!),
-      ];
+    _TypographyRow('Headline L', theme.textTheme.headlineLarge!),
+    _TypographyRow('Title L', theme.textTheme.titleLarge!),
+    _TypographyRow('Title M', theme.textTheme.titleMedium!),
+    _TypographyRow('Body L', theme.textTheme.bodyLarge!),
+    _TypographyRow('Body M', theme.textTheme.bodyMedium!),
+    _TypographyRow('Body S', theme.textTheme.bodySmall!),
+    _TypographyRow('Label L', theme.textTheme.labelLarge!),
+    _TypographyRow('Label S', theme.textTheme.labelSmall!),
+  ];
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -390,9 +407,7 @@ class _ColorSwatch extends StatelessWidget {
             decoration: BoxDecoration(
               color: color,
               borderRadius: BorderRadius.circular(AppRadius.sm),
-              border: Border.all(
-                color: Colors.black.withValues(alpha: 0.08),
-              ),
+              border: Border.all(color: Colors.black.withValues(alpha: 0.08)),
             ),
           ),
           const SizedBox(height: 4),
@@ -422,10 +437,7 @@ class _TypographyRow extends StatelessWidget {
         children: [
           SizedBox(
             width: 72,
-            child: Text(
-              label,
-              style: Theme.of(context).textTheme.labelSmall,
-            ),
+            child: Text(label, style: Theme.of(context).textTheme.labelSmall),
           ),
           Expanded(child: Text('Tierloom', style: style)),
         ],
@@ -486,8 +498,9 @@ class _MetricChip extends StatelessWidget {
         children: [
           Text(
             label,
-            style: AppTextStyles.titleSmall
-                .copyWith(color: theme.colorScheme.primary),
+            style: AppTextStyles.titleSmall.copyWith(
+              color: theme.colorScheme.primary,
+            ),
           ),
           Text(sublabel, style: theme.textTheme.labelSmall),
         ],
@@ -501,8 +514,11 @@ class _SemanticRow extends StatelessWidget {
   final Color color;
   final String label;
 
-  const _SemanticRow(
-      {required this.icon, required this.color, required this.label});
+  const _SemanticRow({
+    required this.icon,
+    required this.color,
+    required this.label,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -514,8 +530,9 @@ class _SemanticRow extends StatelessWidget {
           const SizedBox(width: AppSpacing.sm),
           Text(
             label,
-            style:
-                Theme.of(context).textTheme.bodyMedium?.copyWith(color: color),
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(color: color),
           ),
         ],
       ),
