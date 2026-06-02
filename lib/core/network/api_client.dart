@@ -18,13 +18,83 @@ class ApiClient {
   Future<Map<String, dynamic>> postJson(
     String path, {
     required Map<String, dynamic> body,
+    String? bearerToken,
   }) async {
     final request = await _httpClient.postUrl(_resolve(path));
     request.headers.contentType = ContentType.json;
     request.headers.set(HttpHeaders.acceptHeader, ContentType.json.mimeType);
     request.headers.set(HttpHeaders.userAgentHeader, 'TierloomAndroid/1.0');
+    if (bearerToken != null && bearerToken.isNotEmpty) {
+      request.headers.set(
+        HttpHeaders.authorizationHeader,
+        'Bearer $bearerToken',
+      );
+    }
     request.write(jsonEncode(body));
 
+    return _readJsonResponse(request);
+  }
+
+  Future<Map<String, dynamic>> patchJson(
+    String path, {
+    required Map<String, dynamic> body,
+    String? bearerToken,
+  }) async {
+    final request = await _httpClient.patchUrl(_resolve(path));
+    request.headers.contentType = ContentType.json;
+    request.headers.set(HttpHeaders.acceptHeader, ContentType.json.mimeType);
+    request.headers.set(HttpHeaders.userAgentHeader, 'TierloomAndroid/1.0');
+    if (bearerToken != null && bearerToken.isNotEmpty) {
+      request.headers.set(
+        HttpHeaders.authorizationHeader,
+        'Bearer $bearerToken',
+      );
+    }
+    request.write(jsonEncode(body));
+
+    return _readJsonResponse(request);
+  }
+
+  Future<Map<String, dynamic>> getJson(
+    String path, {
+    Map<String, String?> queryParameters = const {},
+    String? bearerToken,
+  }) async {
+    final request = await _httpClient.getUrl(
+      _resolve(path, queryParameters: queryParameters),
+    );
+    request.headers.set(HttpHeaders.acceptHeader, ContentType.json.mimeType);
+    request.headers.set(HttpHeaders.userAgentHeader, 'TierloomAndroid/1.0');
+    if (bearerToken != null && bearerToken.isNotEmpty) {
+      request.headers.set(
+        HttpHeaders.authorizationHeader,
+        'Bearer $bearerToken',
+      );
+    }
+
+    return _readJsonResponse(request);
+  }
+
+  Future<Map<String, dynamic>> deleteJson(
+    String path, {
+    String? bearerToken,
+  }) async {
+    final request = await _httpClient.deleteUrl(_resolve(path));
+    request.headers.set(HttpHeaders.acceptHeader, ContentType.json.mimeType);
+    request.headers.set(HttpHeaders.userAgentHeader, 'TierloomAndroid/1.0');
+    if (bearerToken != null && bearerToken.isNotEmpty) {
+      request.headers.set(
+        HttpHeaders.authorizationHeader,
+        'Bearer $bearerToken',
+      );
+    }
+
+    return _readJsonResponse(request);
+  }
+
+  Future<Map<String, dynamic>> _readJsonResponse(
+    HttpClientRequest request,
+  ) async {
     final response = await request.close().timeout(const Duration(seconds: 30));
     final rawBody = await response.transform(utf8.decoder).join();
 
@@ -51,10 +121,16 @@ class ApiClient {
     throw const ApiException('The server returned an unexpected response.');
   }
 
-  Uri _resolve(String path) {
+  Uri _resolve(String path, {Map<String, String?> queryParameters = const {}}) {
     final normalizedPath = path.startsWith('/') ? path.substring(1) : path;
     final base = _baseUri.toString();
-    return Uri.parse('$base/$normalizedPath');
+    final uri = Uri.parse('$base/$normalizedPath');
+    final cleanQuery = {
+      for (final entry in queryParameters.entries)
+        if (entry.value != null && entry.value!.isNotEmpty)
+          entry.key: entry.value!,
+    };
+    return cleanQuery.isEmpty ? uri : uri.replace(queryParameters: cleanQuery);
   }
 
   String? _errorMessage(Object? decoded) {

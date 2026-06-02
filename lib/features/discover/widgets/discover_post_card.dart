@@ -1,0 +1,561 @@
+import 'package:flutter/material.dart';
+
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_text_styles.dart';
+import '../data/discover_models.dart';
+import '../utils/discover_colors.dart';
+import '../utils/discover_helpers.dart';
+import '../utils/tiptap_renderer.dart';
+import 'discover_avatar.dart';
+
+class DiscoverPostCard extends StatefulWidget {
+  const DiscoverPostCard({super.key, required this.post});
+
+  final DiscoverPost post;
+
+  @override
+  State<DiscoverPostCard> createState() => _DiscoverPostCardState();
+}
+
+class _DiscoverPostCardState extends State<DiscoverPostCard> {
+  bool _bodyExpanded = false;
+  late bool _liked = widget.post.viewerLiked;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = DiscoverColors.of(context);
+    final post = widget.post;
+    final likes =
+        post.engagement.likes + (_liked && !post.viewerLiked ? 1 : 0);
+
+    return DecoratedBox(
+      decoration: BoxDecoration(color: colors.card),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _PostHeader(post: post, colors: colors),
+            const SizedBox(height: 14),
+            if (post.title.isNotEmpty) ...[
+              Text(
+                post.title,
+                style: AppTextStyles.titleLarge.copyWith(
+                  color: colors.textPrimary,
+                  fontSize: 18,
+                  height: 1.25,
+                  letterSpacing: 0,
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
+            _TiptapPreview(
+              content: post.bodyJson,
+              fallbackText: post.body,
+              expanded: _bodyExpanded,
+              colors: colors,
+            ),
+            if (!_bodyExpanded && post.shouldClampBody)
+              TextButton(
+                onPressed: () => setState(() => _bodyExpanded = true),
+                style: TextButton.styleFrom(
+                  minimumSize: Size.zero,
+                  padding: const EdgeInsets.only(top: 2),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  foregroundColor: colors.textMuted,
+                  textStyle:
+                      AppTextStyles.bodyLarge.copyWith(letterSpacing: 0),
+                ),
+                child: const Text('...more'),
+              ),
+            const SizedBox(height: 16),
+            _PostMedia(post: post, colors: colors),
+            const SizedBox(height: 14),
+            _FormatChip(label: post.formatLabel, tone: post.tone),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Container(
+                  width: 20,
+                  height: 20,
+                  decoration: const BoxDecoration(
+                    color: Color(0xFF0EA5E9),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.thumb_up_rounded,
+                    color: Colors.white,
+                    size: 12,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  formatCount(likes),
+                  style: AppTextStyles.bodySmall.copyWith(
+                    color: colors.textMuted,
+                    letterSpacing: 0,
+                  ),
+                ),
+                const Spacer(),
+                if (post.engagement.comments > 0)
+                  Text(
+                    '${formatCount(post.engagement.comments)} comments',
+                    style: AppTextStyles.bodySmall.copyWith(
+                      color: colors.textMuted,
+                      letterSpacing: 0,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Divider(height: 1, color: colors.border),
+            SizedBox(
+              height: 48,
+              child: Row(
+                children: [
+                  _PostAction(
+                    label: 'Like',
+                    icon: _liked
+                        ? Icons.thumb_up_alt_rounded
+                        : Icons.thumb_up_alt_outlined,
+                    active: _liked,
+                    colors: colors,
+                    onTap: () => setState(() => _liked = !_liked),
+                  ),
+                  _PostAction(
+                    label: 'Comment',
+                    icon: Icons.mode_comment_outlined,
+                    colors: colors,
+                    onTap: () {},
+                  ),
+                  _PostAction(
+                    label: 'Repost',
+                    icon: Icons.repeat_rounded,
+                    colors: colors,
+                    onTap: () {},
+                  ),
+                  _PostAction(
+                    label: 'Share',
+                    icon: Icons.send_outlined,
+                    colors: colors,
+                    onTap: () {},
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Private sub-widgets (implementation details of DiscoverPostCard)
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _PostHeader extends StatelessWidget {
+  const _PostHeader({required this.post, required this.colors});
+
+  final DiscoverPost post;
+  final DiscoverColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        DiscoverAvatar(
+          name: post.actorName,
+          imageUrl: post.actorAvatarUrl,
+          size: 58,
+          colors: colors,
+          tone: post.tone,
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                post.actorName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.titleMedium.copyWith(
+                  color: colors.textPrimary,
+                  fontSize: 18,
+                  letterSpacing: 0,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Icon(
+                    roleIcon(post.role),
+                    color: colors.textSecondary,
+                    size: 18,
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      post.actorRoleLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.bodyLarge.copyWith(
+                        color: colors.textSecondary,
+                        letterSpacing: 0,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 3),
+              Row(
+                children: [
+                  Text(
+                    post.timestampLabel,
+                    style: AppTextStyles.bodyMedium.copyWith(
+                      color: colors.textMuted,
+                      letterSpacing: 0,
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 7),
+                    child: Text('•', style: TextStyle(color: colors.textMuted)),
+                  ),
+                  Icon(Icons.public_rounded, color: colors.textMuted, size: 15),
+                ],
+              ),
+            ],
+          ),
+        ),
+        if (!post.viewerFollowing)
+          TextButton.icon(
+            onPressed: () {},
+            icon: const Icon(Icons.add_rounded, size: 20),
+            label: const Text('Follow'),
+            style: TextButton.styleFrom(
+              foregroundColor: AppColors.secondary,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              textStyle:
+                  AppTextStyles.titleMedium.copyWith(letterSpacing: 0),
+            ),
+          ),
+        IconButton(
+          onPressed: () {},
+          tooltip: 'Post options',
+          icon: Icon(
+            Icons.more_horiz_rounded,
+            color: colors.textSecondary,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TiptapPreview extends StatelessWidget {
+  const _TiptapPreview({
+    required this.content,
+    required this.fallbackText,
+    required this.expanded,
+    required this.colors,
+  });
+
+  final Map<String, Object?>? content;
+  final String fallbackText;
+  final bool expanded;
+  final DiscoverColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final baseStyle = AppTextStyles.bodyLarge.copyWith(
+      color: colors.textSecondary,
+      fontSize: 17,
+      height: 1.45,
+      letterSpacing: 0,
+    );
+
+    return RichText(
+      maxLines: expanded ? null : 4,
+      overflow: expanded ? TextOverflow.visible : TextOverflow.fade,
+      text: TextSpan(
+        style: baseStyle,
+        children: tiptapSpans(content, fallbackText, baseStyle, colors),
+      ),
+    );
+  }
+}
+
+class _PostMedia extends StatelessWidget {
+  const _PostMedia({required this.post, required this.colors});
+
+  final DiscoverPost post;
+  final DiscoverColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final aspectRatio = parseAspectRatio(post.mediaAspectRatio);
+
+    switch (post.mediaKind) {
+      case DiscoverMediaKind.photo:
+        if (post.mediaUrl == null) return const SizedBox.shrink();
+        return _MediaFrame(
+          aspectRatio: aspectRatio ?? 1,
+          colors: colors,
+          child: Image.network(
+            post.mediaUrl!,
+            fit: BoxFit.contain,
+            loadingBuilder: (context, child, progress) {
+              if (progress == null) return child;
+              return Center(
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: colors.accent,
+                ),
+              );
+            },
+            errorBuilder: (_, _, _) => _MediaError(colors: colors),
+          ),
+        );
+      case DiscoverMediaKind.video:
+        return _MediaFrame(
+          aspectRatio: aspectRatio ?? 9 / 16,
+          colors: colors,
+          darkCanvas: true,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (post.previewImageUrl != null)
+                Image.network(post.previewImageUrl!, fit: BoxFit.contain),
+              Center(
+                child: Container(
+                  width: 64,
+                  height: 64,
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.58),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white24),
+                  ),
+                  child: const Icon(
+                    Icons.play_arrow_rounded,
+                    color: Colors.white,
+                    size: 42,
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 14,
+                right: 14,
+                bottom: 12,
+                child: Text(
+                  post.mediaTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.labelLarge.copyWith(
+                    color: Colors.white,
+                    letterSpacing: 0,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      case DiscoverMediaKind.document:
+        return Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: colors.mediaFill,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: colors.border),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 46,
+                height: 54,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE11D48),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(
+                  Icons.picture_as_pdf_rounded,
+                  color: Colors.white,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      post.mediaTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.titleSmall.copyWith(
+                        color: colors.textPrimary,
+                        letterSpacing: 0,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      post.mediaMeta.isEmpty
+                          ? 'PDF document'
+                          : post.mediaMeta,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.bodySmall.copyWith(
+                        color: colors.textMuted,
+                        letterSpacing: 0,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      case DiscoverMediaKind.text:
+      case DiscoverMediaKind.announcement:
+      case DiscoverMediaKind.research:
+        return const SizedBox.shrink();
+    }
+  }
+}
+
+class _MediaFrame extends StatelessWidget {
+  const _MediaFrame({
+    required this.aspectRatio,
+    required this.colors,
+    required this.child,
+    this.darkCanvas = false,
+  });
+
+  final double aspectRatio;
+  final DiscoverColors colors;
+  final Widget child;
+  final bool darkCanvas;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 620),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color:
+                  darkCanvas ? const Color(0xFF020617) : colors.mediaFill,
+              border: Border.all(color: colors.border),
+            ),
+            child: AspectRatio(aspectRatio: aspectRatio, child: child),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MediaError extends StatelessWidget {
+  const _MediaError({required this.colors});
+
+  final DiscoverColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.broken_image_outlined, color: colors.textMuted),
+          const SizedBox(height: 8),
+          Text(
+            'Media unavailable',
+            style: AppTextStyles.bodySmall.copyWith(
+              color: colors.textMuted,
+              letterSpacing: 0,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FormatChip extends StatelessWidget {
+  const _FormatChip({required this.label, required this.tone});
+
+  final String label;
+  final DiscoverTone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = toneChipStyle(tone);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: style.background,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: style.border),
+      ),
+      child: Text(
+        label,
+        style: AppTextStyles.labelLarge.copyWith(
+          color: style.foreground,
+          letterSpacing: 0,
+        ),
+      ),
+    );
+  }
+}
+
+class _PostAction extends StatelessWidget {
+  const _PostAction({
+    required this.label,
+    required this.icon,
+    required this.colors,
+    required this.onTap,
+    this.active = false,
+  });
+
+  final String label;
+  final IconData icon;
+  final DiscoverColors colors;
+  final VoidCallback onTap;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final foreground = active ? colors.accent : colors.textSecondary;
+
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        child: Center(
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, color: foreground, size: 19),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.labelLarge.copyWith(
+                    color: foreground,
+                    letterSpacing: 0,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

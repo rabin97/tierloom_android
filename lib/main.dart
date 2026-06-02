@@ -5,6 +5,12 @@ import 'core/theme/app_spacing.dart';
 import 'core/theme/app_text_styles.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/login_screen.dart';
+import 'features/campaigns/campaigns_screen.dart';
+import 'features/discover/utils/discover_colors.dart';
+import 'features/discover/discover_screen.dart';
+import 'features/discover/widgets/discover_header.dart';
+import 'features/notifications/notifications_screen.dart';
+import 'features/profile/profile_screen.dart';
 
 // ── App-level ThemeProvider ─────────────────────────────────────────────────
 // In a production app this is typically injected via a DI framework
@@ -73,9 +79,14 @@ class _TierloomShellState extends State<TierloomShell> {
       label: 'Campaigns',
     ),
     NavigationDestination(
-      icon: Icon(Icons.inbox_outlined),
-      selectedIcon: Icon(Icons.inbox),
-      label: 'Inbox',
+      icon: Icon(Icons.add_box_outlined),
+      selectedIcon: Icon(Icons.add_box),
+      label: 'Post',
+    ),
+    NavigationDestination(
+      icon: Icon(Icons.notifications_none_rounded),
+      selectedIcon: Icon(Icons.notifications_rounded),
+      label: 'Notifications',
     ),
     NavigationDestination(
       icon: Icon(Icons.person_outline),
@@ -87,13 +98,7 @@ class _TierloomShellState extends State<TierloomShell> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Tierloom'),
-        actions: [
-          _ThemeSwitcherButton(),
-          const SizedBox(width: AppSpacing.sm),
-        ],
-      ),
+      appBar: null,
       body: _pages[_selectedIndex],
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
@@ -104,74 +109,64 @@ class _TierloomShellState extends State<TierloomShell> {
   }
 
   static final _pages = [
-    const _DesignSystemPreviewPage(),
-    const _PlaceholderPage(label: 'Campaigns'),
-    const _PlaceholderPage(label: 'Inbox'),
-    const _PlaceholderPage(label: 'Profile'),
+    const DiscoverScreen(),
+    const CampaignsScreen(),
+    const _PostNewContentPage(),
+    const NotificationsScreen(),
+    const ProfileScreen(),
   ];
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Theme Switcher Action Button
-// ─────────────────────────────────────────────────────────────────────────────
+class _PostNewContentPage extends StatelessWidget {
+  const _PostNewContentPage();
 
-class _ThemeSwitcherButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: themeProvider,
-      builder: (context, _) => PopupMenuButton<ThemeMode>(
-        tooltip: 'Switch theme',
-        icon: Icon(_iconFor(themeProvider.themeMode)),
-        onSelected: themeProvider.setThemeMode,
-        itemBuilder: (_) => const [
-          PopupMenuItem(
-            value: ThemeMode.system,
-            child: _ThemeMenuOption(
-              icon: Icons.brightness_auto,
-              label: 'System default',
+    final theme = Theme.of(context);
+    return Material(
+      color: theme.scaffoldBackgroundColor,
+      child: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            DiscoverHeader(colors: DiscoverColors.of(context)),
+            Expanded(
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.pagePadding),
+                  child: Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpacing.xl),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.add_box_outlined,
+                            size: 44,
+                            color: theme.colorScheme.primary,
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          Text(
+                            'Post new content',
+                            style: theme.textTheme.titleLarge,
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          Text(
+                            'Create a Discover update from here once the composer API is ready.',
+                            style: theme.textTheme.bodyMedium,
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
-          ),
-          PopupMenuItem(
-            value: ThemeMode.light,
-            child: _ThemeMenuOption(
-              icon: Icons.light_mode_outlined,
-              label: 'Light',
-            ),
-          ),
-          PopupMenuItem(
-            value: ThemeMode.dark,
-            child: _ThemeMenuOption(
-              icon: Icons.dark_mode_outlined,
-              label: 'Dark',
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
-    );
-  }
-
-  static IconData _iconFor(ThemeMode mode) => switch (mode) {
-    ThemeMode.light => Icons.light_mode_outlined,
-    ThemeMode.dark => Icons.dark_mode_outlined,
-    ThemeMode.system => Icons.brightness_auto,
-  };
-}
-
-class _ThemeMenuOption extends StatelessWidget {
-  final IconData icon;
-  final String label;
-
-  const _ThemeMenuOption({required this.icon, required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Icon(icon, size: 18),
-        const SizedBox(width: AppSpacing.sm),
-        Text(label),
-      ],
     );
   }
 }
@@ -182,6 +177,7 @@ class _ThemeMenuOption extends StatelessWidget {
 // Replace with your feature screens once the design system is integrated.
 // ─────────────────────────────────────────────────────────────────────────────
 
+// ignore: unused_element
 class _DesignSystemPreviewPage extends StatelessWidget {
   const _DesignSystemPreviewPage();
 
@@ -534,33 +530,6 @@ class _SemanticRow extends StatelessWidget {
               context,
             ).textTheme.bodyMedium?.copyWith(color: color),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PlaceholderPage extends StatelessWidget {
-  final String label;
-
-  const _PlaceholderPage({required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.construction_outlined,
-            size: 48,
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Text(label, style: theme.textTheme.titleMedium),
-          const SizedBox(height: AppSpacing.sm),
-          Text('Coming soon', style: theme.textTheme.bodySmall),
         ],
       ),
     );

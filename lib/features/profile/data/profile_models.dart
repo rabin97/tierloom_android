@@ -1,0 +1,610 @@
+import '../../auth/data/auth_models.dart';
+
+enum ProfileAvailability {
+  open('Open for work'),
+  selective('Selective availability'),
+  unavailable('Unavailable');
+
+  const ProfileAvailability(this.label);
+
+  final String label;
+}
+
+enum ProfileCreatorTier {
+  nano('NANO', 'Nano Creator'),
+  micro('MICRO', 'Micro Creator'),
+  mid('MID', 'Mid-Tier Creator'),
+  macro('MACRO', 'Macro Creator'),
+  mega('MEGA', 'Mega Creator');
+
+  const ProfileCreatorTier(this.uiValue, this.label);
+
+  final String uiValue;
+  final String label;
+
+  static ProfileCreatorTier fromCareerTier(String? value) {
+    switch (value?.trim().toUpperCase()) {
+      case 'NEWCOMER':
+      case 'NANO':
+        return ProfileCreatorTier.nano;
+      case 'RISING':
+      case 'MICRO':
+        return ProfileCreatorTier.micro;
+      case 'TRUSTED':
+      case 'MID':
+        return ProfileCreatorTier.mid;
+      case 'PRO':
+      case 'MACRO':
+        return ProfileCreatorTier.macro;
+      case 'ELITE':
+      case 'MEGA':
+        return ProfileCreatorTier.mega;
+    }
+    return ProfileCreatorTier.mid;
+  }
+}
+
+class ProfileFallbacks {
+  const ProfileFallbacks._();
+
+  static const coverUrl =
+      'https://tierloom-production.s3.ap-south-1.amazonaws.com/discover/ee9b5de9-21df-49a7-90b4-9c6c8527e2eb/2026/05/25/a822b619-2cb5-4824-b347-3b5ace36f752-web-bg1.jpeg';
+  static const avatarUrl =
+      'https://tierloom-production.s3.ap-south-1.amazonaws.com/discover/ee9b5de9-21df-49a7-90b4-9c6c8527e2eb/2026/05/20/cfdafc88-8166-4d6f-839d-d8a0b698c815-profile.jpeg';
+  static const displayName = 'Rabin Karmakar';
+  static const headline =
+      'Lifestyle & Tech Creator | Reels Storytelling | Brand Campaign Specialist';
+  static const bio = 'Hi how are you all';
+  static const location = 'West Bengal, West Bengal, India';
+  static const languages = ['Hindi', 'English'];
+}
+
+class CreatorProfileDetails {
+  const CreatorProfileDetails({
+    this.coverImageUrl,
+    this.headline,
+    this.tagline,
+    this.bio,
+    this.city,
+    this.state,
+    this.country,
+    this.availabilityStatus,
+    required this.isOpenToWork,
+    this.careerTier,
+    required this.languages,
+    this.niches = const [],
+    this.contentTypes = const [],
+    this.skills = const [],
+    this.workStyle,
+    this.totalFollowers,
+    this.totalReach,
+    this.avgEngagementRate,
+    this.completedCampaigns,
+    this.avgRating,
+    this.reviewCount,
+  });
+
+  final String? coverImageUrl;
+  final String? headline;
+  final String? tagline;
+  final String? bio;
+  final String? city;
+  final String? state;
+  final String? country;
+  final String? availabilityStatus;
+  final bool isOpenToWork;
+  final String? careerTier;
+  final List<String> languages;
+  final List<String> niches;
+  final List<String> contentTypes;
+  final List<String> skills;
+  final String? workStyle;
+  final num? totalFollowers;
+  final num? totalReach;
+  final num? avgEngagementRate;
+  final int? completedCampaigns;
+  final num? avgRating;
+  final int? reviewCount;
+
+  factory CreatorProfileDetails.fromJson(Map<String, dynamic> json) {
+    final payload = _unwrapData(json) ?? json;
+    return CreatorProfileDetails(
+      coverImageUrl: _displayString(payload['coverImageUrl']),
+      headline: _displayString(payload['headline']),
+      tagline: _displayString(payload['tagline']),
+      bio: _displayString(payload['bio']),
+      city: _displayString(payload['city']),
+      state: _displayString(payload['state']),
+      country: _displayString(payload['country']),
+      availabilityStatus: _displayString(payload['availabilityStatus']),
+      isOpenToWork: _bool(payload['isOpenToWork']),
+      careerTier: _displayString(payload['careerTier']),
+      languages: _stringList(payload['languages']),
+      niches: _stringList(payload['niches']),
+      contentTypes: _stringList(payload['contentTypes']),
+      skills: _stringList(payload['skills']),
+      workStyle: _displayString(payload['workStyle']),
+      totalFollowers: _num(payload['totalFollowers']),
+      totalReach: _num(payload['totalReach']),
+      avgEngagementRate: _num(payload['avgEngagementRate']),
+      completedCampaigns: _intOrNull(payload['completedCampaigns']),
+      avgRating: _num(payload['avgRating']),
+      reviewCount: _intOrNull(payload['reviewCount']),
+    );
+  }
+}
+
+class ProfileHeroData {
+  const ProfileHeroData({
+    required this.coverUrl,
+    required this.avatarUrl,
+    required this.fullName,
+    required this.headline,
+    required this.bio,
+    required this.location,
+    required this.languages,
+    required this.availability,
+    required this.tier,
+    required this.metrics,
+  });
+
+  final String coverUrl;
+  final String avatarUrl;
+  final String fullName;
+  final String headline;
+  final String bio;
+  final String location;
+  final List<String> languages;
+  final ProfileAvailability availability;
+  final ProfileCreatorTier tier;
+  final List<ProfileMetricData> metrics;
+
+  factory ProfileHeroData.fromProfile({
+    required CreatorProfileDetails profile,
+    AuthUser? user,
+  }) {
+    final fullName = _firstString([
+      user?.displayName,
+      user?.username,
+      ProfileFallbacks.displayName,
+    ]);
+    final location = _joinLocation(
+      profile.city,
+      profile.state,
+      profile.country,
+    );
+    final availability = _availabilityFromProfile(profile);
+
+    return ProfileHeroData(
+      coverUrl: _firstString([
+        profile.coverImageUrl,
+        user?.coverImageUrl,
+        user?.creatorProfile?.coverImageUrl,
+      ]),
+      avatarUrl: _firstString([user?.avatarUrl]),
+      fullName: fullName,
+      headline: _firstString([
+        profile.headline,
+        profile.tagline,
+        ProfileFallbacks.headline,
+      ]),
+      bio: _firstString([profile.bio, ProfileFallbacks.bio]),
+      location: location.isNotEmpty ? location : ProfileFallbacks.location,
+      languages: profile.languages.isNotEmpty
+          ? profile.languages
+          : ProfileFallbacks.languages,
+      availability: availability,
+      tier: ProfileCreatorTier.fromCareerTier(profile.careerTier),
+      metrics: ProfileMetricData.fromProfile(profile),
+    );
+  }
+
+  factory ProfileHeroData.fallback({
+    AuthUser? user,
+    bool includeImages = true,
+  }) {
+    final profile = CreatorProfileDetails(
+      headline: ProfileFallbacks.headline,
+      bio: ProfileFallbacks.bio,
+      city: 'West Bengal',
+      state: 'West Bengal',
+      country: 'India',
+      availabilityStatus: 'OPEN',
+      isOpenToWork: true,
+      careerTier: 'NEWCOMER',
+      languages: ProfileFallbacks.languages,
+      totalReach: 1,
+      avgEngagementRate: 0,
+      completedCampaigns: 0,
+      avgRating: 0,
+      reviewCount: 0,
+    );
+    return ProfileHeroData(
+      coverUrl: includeImages ? ProfileFallbacks.coverUrl : '',
+      avatarUrl: includeImages
+          ? _firstString([user?.avatarUrl, ProfileFallbacks.avatarUrl])
+          : _firstString([user?.avatarUrl]),
+      fullName: _firstString([
+        user?.displayName,
+        user?.username,
+        ProfileFallbacks.displayName,
+      ]),
+      headline: ProfileFallbacks.headline,
+      bio: ProfileFallbacks.bio,
+      location: ProfileFallbacks.location,
+      languages: ProfileFallbacks.languages,
+      availability: ProfileAvailability.open,
+      tier: ProfileCreatorTier.nano,
+      metrics: ProfileMetricData.fromProfile(profile),
+    );
+  }
+}
+
+class ProfileQuickFitData {
+  const ProfileQuickFitData({
+    required this.niches,
+    required this.formats,
+    required this.workStyle,
+  });
+
+  final List<String> niches;
+  final List<String> formats;
+  final String workStyle;
+
+  bool get isEmpty =>
+      niches.isEmpty && formats.isEmpty && workStyle.trim().isEmpty;
+
+  factory ProfileQuickFitData.fromProfile(CreatorProfileDetails profile) {
+    return ProfileQuickFitData(
+      niches: profile.niches
+          .map(_formatProfileEnumLabel)
+          .where((item) => item.isNotEmpty)
+          .toList(),
+      formats: profile.contentTypes
+          .map(_formatProfileEnumLabel)
+          .where((item) => item.isNotEmpty)
+          .toList(),
+      workStyle: profile.workStyle ?? '',
+    );
+  }
+}
+
+class ProfileMetricData {
+  const ProfileMetricData({
+    required this.id,
+    required this.label,
+    required this.value,
+    required this.sub,
+  });
+
+  final String id;
+  final String label;
+  final String value;
+  final String sub;
+
+  static List<ProfileMetricData> fromProfile(CreatorProfileDetails profile) {
+    final totalReach = _metricNumber(profile.totalReach);
+    final totalFollowers = _metricNumber(profile.totalFollowers);
+    final engagementRate = _metricNumber(profile.avgEngagementRate);
+    final reviewCount = _metricNumber(profile.reviewCount).truncate();
+    final completedCampaigns = _metricNumber(profile.completedCampaigns);
+    final reachValue = totalReach > 0 ? totalReach : totalFollowers;
+    final avgRating = reviewCount > 0 ? _metricNumber(profile.avgRating) : 0;
+
+    return [
+      ProfileMetricData(
+        id: 'reach',
+        label: 'REACH',
+        value: _formatCompactNumber(reachValue),
+        sub: totalReach > 0 ? 'Verified reach' : 'Verified followers',
+      ),
+      ProfileMetricData(
+        id: 'engagement',
+        label: 'ENGAGEMENT',
+        value: _formatPercent(engagementRate),
+        sub: 'Average cross-platform',
+      ),
+      ProfileMetricData(
+        id: 'rating',
+        label: 'RATING',
+        value: '${_formatRating(avgRating)}/5',
+        sub:
+            '${_formatCompactNumber(reviewCount)} ${reviewCount == 1 ? 'review' : 'reviews'}',
+      ),
+      ProfileMetricData(
+        id: 'completed',
+        label: 'COMPLETED',
+        value: _formatCompactNumber(completedCampaigns),
+        sub: 'Campaigns on Tierloom',
+      ),
+    ];
+  }
+}
+
+class CreatorServicePackage {
+  const CreatorServicePackage({
+    required this.id,
+    required this.name,
+    required this.duration,
+    required this.price,
+    required this.features,
+    required this.iconKey,
+    required this.sortOrder,
+  });
+
+  final String id;
+  final String name;
+  final String duration;
+  final String price;
+  final List<String> features;
+  final String iconKey;
+  final int sortOrder;
+
+  bool get isLocal => id.startsWith('local-');
+
+  CreatorServicePackage copyWith({
+    String? id,
+    String? name,
+    String? duration,
+    String? price,
+    List<String>? features,
+    String? iconKey,
+    int? sortOrder,
+  }) {
+    return CreatorServicePackage(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      duration: duration ?? this.duration,
+      price: price ?? this.price,
+      features: features ?? this.features,
+      iconKey: iconKey ?? this.iconKey,
+      sortOrder: sortOrder ?? this.sortOrder,
+    );
+  }
+
+  Map<String, dynamic> toPayload({required int sortOrder}) => {
+    'name': name.trim(),
+    'duration': duration.trim(),
+    'price': price.trim(),
+    'features': features
+        .map((feature) => feature.trim())
+        .where((feature) => feature.isNotEmpty)
+        .toSet()
+        .toList(),
+    'iconKey': iconKey.trim().isEmpty ? 'briefcase' : iconKey.trim(),
+    'sortOrder': sortOrder,
+  };
+
+  factory CreatorServicePackage.blank() {
+    return CreatorServicePackage(
+      id: 'local-${DateTime.now().microsecondsSinceEpoch}',
+      name: '',
+      duration: '',
+      price: '',
+      features: const [],
+      iconKey: 'briefcase',
+      sortOrder: 0,
+    );
+  }
+
+  factory CreatorServicePackage.fromJson(Map<String, dynamic> json) {
+    return CreatorServicePackage(
+      id: _firstString([
+        json['id'],
+        'local-${DateTime.now().microsecondsSinceEpoch}',
+      ]),
+      name: _displayString(json['name']) ?? '',
+      duration: _displayString(json['duration']) ?? '',
+      price: _displayString(json['price']) ?? '',
+      features: _stringList(json['features']),
+      iconKey: _displayString(json['iconKey']) ?? 'briefcase',
+      sortOrder: _intOrNull(json['sortOrder']) ?? 0,
+    );
+  }
+}
+
+class CreatorWorkHighlight {
+  const CreatorWorkHighlight({
+    required this.id,
+    required this.title,
+    required this.client,
+    required this.platform,
+    required this.summary,
+    required this.result,
+    required this.tags,
+    required this.coverUrl,
+    required this.sortOrder,
+  });
+
+  final String id;
+  final String title;
+  final String client;
+  final String platform;
+  final String summary;
+  final String result;
+  final List<String> tags;
+  final String coverUrl;
+  final int sortOrder;
+
+  bool get isLocal => id.startsWith('local-');
+
+  CreatorWorkHighlight copyWith({
+    String? id,
+    String? title,
+    String? client,
+    String? platform,
+    String? summary,
+    String? result,
+    List<String>? tags,
+    String? coverUrl,
+    int? sortOrder,
+  }) {
+    return CreatorWorkHighlight(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      client: client ?? this.client,
+      platform: platform ?? this.platform,
+      summary: summary ?? this.summary,
+      result: result ?? this.result,
+      tags: tags ?? this.tags,
+      coverUrl: coverUrl ?? this.coverUrl,
+      sortOrder: sortOrder ?? this.sortOrder,
+    );
+  }
+
+  Map<String, dynamic> toPayload({required int sortOrder}) => {
+    'title': title.trim(),
+    'client': client.trim(),
+    'platform': platform.trim(),
+    'summary': summary.trim(),
+    'result': result.trim(),
+    'coverUrl': coverUrl.trim().isEmpty ? null : coverUrl.trim(),
+    'tags': tags
+        .map((tag) => tag.trim())
+        .where((tag) => tag.isNotEmpty)
+        .toSet()
+        .take(12)
+        .toList(),
+    'sortOrder': sortOrder,
+  };
+
+  factory CreatorWorkHighlight.blank() {
+    return CreatorWorkHighlight(
+      id: 'local-${DateTime.now().microsecondsSinceEpoch}',
+      title: '',
+      client: '',
+      platform: '',
+      summary: '',
+      result: '',
+      tags: const [],
+      coverUrl: '',
+      sortOrder: 0,
+    );
+  }
+
+  factory CreatorWorkHighlight.fromJson(Map<String, dynamic> json) {
+    return CreatorWorkHighlight(
+      id: _firstString([
+        json['id'],
+        'local-${DateTime.now().microsecondsSinceEpoch}',
+      ]),
+      title: _displayString(json['title']) ?? '',
+      client: _displayString(json['client']) ?? '',
+      platform: _displayString(json['platform']) ?? '',
+      summary: _displayString(json['summary']) ?? '',
+      result: _displayString(json['result']) ?? '',
+      tags: _stringList(json['tags']),
+      coverUrl: _displayString(json['coverUrl']) ?? '',
+      sortOrder: _intOrNull(json['sortOrder']) ?? 0,
+    );
+  }
+}
+
+Map<String, dynamic>? _unwrapData(Map<String, dynamic> json) {
+  final data = json['data'];
+  return data is Map<String, dynamic> ? data : null;
+}
+
+String? _displayString(Object? value) {
+  if (value is String && value.trim().isNotEmpty) return value.trim();
+  if (value is num && value.isFinite) return value.toString();
+  return null;
+}
+
+String _firstString(List<Object?> values) {
+  for (final value in values) {
+    final resolved = _displayString(value);
+    if (resolved != null) return resolved;
+  }
+  return '';
+}
+
+String _joinLocation(String? city, String? state, String? country) =>
+    [city, state, country]
+        .map((value) => value?.trim())
+        .whereType<String>()
+        .where((value) => value.isNotEmpty)
+        .join(', ');
+
+bool _bool(Object? value) {
+  if (value is bool) return value;
+  if (value is String) return value.toLowerCase() == 'true';
+  return false;
+}
+
+num? _num(Object? value) {
+  if (value is num && value.isFinite) return value;
+  if (value is String) return num.tryParse(value);
+  return null;
+}
+
+int? _intOrNull(Object? value) => _num(value)?.truncate();
+
+List<String> _stringList(Object? value) {
+  if (value is! List) return const [];
+  return value
+      .map(_displayString)
+      .whereType<String>()
+      .where((item) => item.isNotEmpty)
+      .toList(growable: false);
+}
+
+ProfileAvailability _availabilityFromProfile(CreatorProfileDetails profile) {
+  switch (profile.availabilityStatus?.trim().toUpperCase()) {
+    case 'OPEN':
+      return ProfileAvailability.open;
+    case 'SELECTIVE':
+      return ProfileAvailability.selective;
+    case 'UNAVAILABLE':
+      return ProfileAvailability.unavailable;
+  }
+  return profile.isOpenToWork
+      ? ProfileAvailability.open
+      : ProfileAvailability.unavailable;
+}
+
+num _metricNumber(Object? value) {
+  final number = _num(value) ?? 0;
+  return number > 0 ? number : 0;
+}
+
+String _formatCompactNumber(num value) {
+  if (value.abs() >= 1000000000) return _compact(value / 1000000000, 'B');
+  if (value.abs() >= 1000000) return _compact(value / 1000000, 'M');
+  if (value.abs() >= 1000) return _compact(value / 1000, 'K');
+  return value.truncate().toString();
+}
+
+String _compact(num value, String suffix) {
+  final fixed = value.toStringAsFixed(1);
+  return '${fixed.endsWith('.0') ? fixed.substring(0, fixed.length - 2) : fixed}$suffix';
+}
+
+String _formatPercent(num value) {
+  final fixed = value >= 10
+      ? value.toStringAsFixed(0)
+      : value.toStringAsFixed(1);
+  return '${fixed.endsWith('.0') ? fixed.substring(0, fixed.length - 2) : fixed}%';
+}
+
+String _formatRating(num value) {
+  final fixed = value.toStringAsFixed(
+    value.truncateToDouble() == value ? 0 : 1,
+  );
+  return fixed.endsWith('.0') ? fixed.substring(0, fixed.length - 2) : fixed;
+}
+
+String _formatProfileEnumLabel(String value) {
+  final normalized = value.trim();
+  if (normalized.isEmpty) return '';
+  return normalized
+      .split(RegExp(r'[_\s-]+'))
+      .where((part) => part.isNotEmpty)
+      .map((part) {
+        final lower = part.toLowerCase();
+        if (lower == 'ugc') return 'UGC';
+        if (lower == 'saas') return 'SaaS';
+        return '${lower[0].toUpperCase()}${lower.substring(1)}';
+      })
+      .join(' ');
+}
