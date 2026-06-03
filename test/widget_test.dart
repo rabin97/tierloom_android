@@ -296,6 +296,112 @@ void main() {
     }
   });
 
+  testWidgets('Discover repost rows keep their own comment counts', (
+    WidgetTester tester,
+  ) async {
+    final repository = _FakeDiscoverRepository(
+      commentsByPostId: const {
+        'repost-1': DiscoverCommentsPage(
+          items: [],
+          nextCursor: null,
+          hasMore: false,
+          sort: DiscoverCommentSort.top,
+        ),
+      },
+      posts: const [
+        DiscoverPost(
+          id: 'post-1',
+          actorId: 'creator-2',
+          role: 'CREATOR',
+          actorName: 'Ravina Kamboj',
+          actorHandle: '@ravina',
+          actorRoleLabel: 'Creator',
+          timestampLabel: 'Just now',
+          tone: DiscoverTone.cyan,
+          formatLabel: 'Post',
+          title: 'Original post',
+          body: 'The source post has comments.',
+          bodyJson: null,
+          mediaKind: DiscoverMediaKind.text,
+          mediaTitle: 'Original post',
+          mediaMeta: '',
+          mediaAspectRatio: '',
+          engagement: DiscoverEngagement(
+            likes: 3,
+            comments: 5,
+            reposts: 1,
+            shares: 0,
+            signals: 0,
+          ),
+          viewerLiked: false,
+          viewerFollowing: false,
+          viewerReposted: false,
+        ),
+        DiscoverPost(
+          id: 'repost-1',
+          actorId: 'creator-3',
+          originalPostId: 'post-1',
+          role: 'CREATOR',
+          actorName: 'API Creator',
+          actorHandle: '@api_creator',
+          actorRoleLabel: 'Creator',
+          timestampLabel: 'Just now',
+          tone: DiscoverTone.cyan,
+          formatLabel: 'Repost',
+          title: 'Repost',
+          body: 'This repost has no comments yet.',
+          bodyJson: null,
+          mediaKind: DiscoverMediaKind.text,
+          mediaTitle: 'Repost',
+          mediaMeta: '',
+          mediaAspectRatio: '',
+          engagement: DiscoverEngagement(
+            likes: 1,
+            comments: 0,
+            reposts: 1,
+            shares: 0,
+            signals: 0,
+          ),
+          viewerLiked: false,
+          viewerFollowing: false,
+          viewerReposted: false,
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(home: DiscoverScreen(feedRepository: repository)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('5 comments'), findsOneWidget);
+
+    await tester.tap(find.text('Comment').first);
+    await tester.pumpAndSettle();
+
+    expect(repository.commentListCalls, ['post-1']);
+
+    await tester.enterText(find.byType(TextField), 'Scoped to original.');
+    await tester.tap(find.byIcon(Icons.send_rounded));
+    await tester.pumpAndSettle();
+
+    expect(repository.createdCommentPostIds, ['post-1']);
+
+    await tester.tap(find.byTooltip('Close comments'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('6 comments'), findsOneWidget);
+
+    await tester.drag(find.byType(ListView), const Offset(0, -280));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Comment').last);
+    await tester.pumpAndSettle();
+
+    expect(repository.commentListCalls, ['post-1', 'repost-1']);
+    expect(find.text('No comments yet'), findsOneWidget);
+  });
+
   testWidgets('Discover post options delete owned posts', (
     WidgetTester tester,
   ) async {
@@ -525,16 +631,24 @@ void main() {
 }
 
 class _FakeDiscoverRepository implements DiscoverFeedRepository {
-  _FakeDiscoverRepository({this.actorId, this.postCount = 1});
+  _FakeDiscoverRepository({
+    this.actorId,
+    this.postCount = 1,
+    this.posts,
+    this.commentsByPostId = const {},
+  });
 
   final String? actorId;
   final int postCount;
+  final List<DiscoverPost>? posts;
+  final Map<String, DiscoverCommentsPage> commentsByPostId;
   final List<String> followCalls = [];
   final List<String> unfollowCalls = [];
   final List<String> likeCalls = [];
   final List<String> repostCalls = [];
   final List<String> deleteCalls = [];
   final List<String> commentListCalls = [];
+  final List<String> createdCommentPostIds = [];
   final List<String> createdComments = [];
   final List<String> commentLikeCalls = [];
   final List<DiscoverCreatePostDraft> createdPostDrafts = [];
@@ -544,6 +658,11 @@ class _FakeDiscoverRepository implements DiscoverFeedRepository {
 
   @override
   Future<DiscoverFeedPage> fetchFeed({String? cursor, int limit = 20}) async {
+    final posts = this.posts;
+    if (posts != null) {
+      return DiscoverFeedPage(posts: posts, nextCursor: null, hasMore: false);
+    }
+
     return DiscoverFeedPage(
       posts: List.generate(postCount, (index) {
         final suffix = index == 0 ? '' : ' ${index + 1}';
@@ -689,6 +808,9 @@ class _FakeDiscoverRepository implements DiscoverFeedRepository {
     int replyPreview = 2,
   }) async {
     commentListCalls.add(postId);
+    final page = commentsByPostId[postId];
+    if (page != null) return page;
+
     return const DiscoverCommentsPage(
       items: [
         DiscoverComment(
@@ -755,6 +877,7 @@ class _FakeDiscoverRepository implements DiscoverFeedRepository {
     required String body,
     String? parentId,
   }) async {
+    createdCommentPostIds.add(postId);
     createdComments.add(body);
     return DiscoverComment(
       id: 'comment-created-${createdComments.length}',

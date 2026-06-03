@@ -70,7 +70,7 @@ class _DiscoverCommentsSheetState extends State<DiscoverCommentsSheet> {
 
     try {
       final page = await widget.repository.fetchComments(
-        postId: widget.post.repostTargetId,
+        postId: widget.post.id,
         limit: _pageSize,
         sort: _sort,
         replyPreview: _replyPreviewCount,
@@ -95,7 +95,7 @@ class _DiscoverCommentsSheetState extends State<DiscoverCommentsSheet> {
     setState(() => _isLoadingMore = true);
     try {
       final page = await widget.repository.fetchComments(
-        postId: widget.post.repostTargetId,
+        postId: widget.post.id,
         cursor: _nextCursor,
         limit: _pageSize,
         sort: _sort,
@@ -209,7 +209,7 @@ class _DiscoverCommentsSheetState extends State<DiscoverCommentsSheet> {
 
     try {
       final created = await widget.repository.createComment(
-        postId: widget.post.repostTargetId,
+        postId: widget.post.id,
         body: body,
         parentId: parentId,
       );

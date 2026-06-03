@@ -460,10 +460,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   }
 
   int _resolveCommentCount(DiscoverPost post) =>
-      _commentCountOverrides[post.repostTargetId] ?? post.engagement.comments;
+      _commentCountOverrides[post.id] ?? post.engagement.comments;
 
   void _adjustCommentCount(DiscoverPost post, int delta) {
-    final targetId = post.repostTargetId;
+    final targetId = post.id;
     final next = (_resolveCommentCount(post) + delta).clamp(0, 1 << 31);
     setState(() => _commentCountOverrides[targetId] = next);
   }
