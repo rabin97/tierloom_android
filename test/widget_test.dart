@@ -26,6 +26,9 @@ import 'package:tierloom_android/features/notifications/notifications_screen.dar
 import 'package:tierloom_android/features/profile/data/profile_api_service.dart';
 import 'package:tierloom_android/features/profile/data/profile_models.dart';
 import 'package:tierloom_android/features/profile/profile_screen.dart';
+import 'package:tierloom_android/features/workspace/data/workspace_api_service.dart';
+import 'package:tierloom_android/features/workspace/data/workspace_models.dart';
+import 'package:tierloom_android/features/workspace/workspace_screen.dart';
 import 'package:tierloom_android/main.dart';
 
 void main() {
@@ -466,6 +469,81 @@ void main() {
     expect(find.text('Pitch'), findsOneWidget);
   });
 
+  testWidgets('Workspace screen renders brand operations overview', (
+    WidgetTester tester,
+  ) async {
+    final repository = _FakeWorkspaceRepository();
+    authSessionStore.setSession(
+      const AuthSession(
+        accessToken: 'access-token',
+        refreshToken: 'refresh-token',
+        user: AuthUser(
+          id: 'brand-user-1',
+          email: 'brand@example.com',
+          username: 'glowlab',
+          firstName: 'Glow',
+          lastName: 'Lab',
+          systemRole: SystemRole.brand,
+          subscriptionTier: SubscriptionTier.free,
+          brandProfile: BrandProfileClaim(
+            id: 'brand-1',
+            workspaceId: 'workspace-1',
+            companyName: 'GlowLab',
+          ),
+        ),
+      ),
+    );
+
+    try {
+      await tester.pumpWidget(
+        MaterialApp(home: WorkspaceScreen(repository: repository)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(repository.overviewCalls, ['workspace-1']);
+      expect(repository.activityCalls, ['workspace-1']);
+      expect(repository.performanceCalls, ['workspace-1']);
+      expect(find.text('GlowLab'), findsWidgets);
+      expect(find.text('Brand campaign ops'), findsWidgets);
+      expect(find.text('Live campaigns'), findsOneWidget);
+      expect(find.text('Pending applications'), findsOneWidget);
+      expect(find.text('Recent activity'), findsOneWidget);
+      expect(find.text('Review 4 pending applications'), findsOneWidget);
+    } finally {
+      authSessionStore.clear();
+    }
+  });
+
+  testWidgets('Workspace screen explains creator access', (
+    WidgetTester tester,
+  ) async {
+    authSessionStore.setSession(
+      const AuthSession(
+        accessToken: 'access-token',
+        refreshToken: 'refresh-token',
+        user: AuthUser(
+          id: 'creator-1',
+          email: 'creator@example.com',
+          username: 'api_creator',
+          firstName: 'API',
+          lastName: 'Creator',
+          systemRole: SystemRole.creator,
+          subscriptionTier: SubscriptionTier.free,
+        ),
+      ),
+    );
+
+    try {
+      await tester.pumpWidget(const MaterialApp(home: WorkspaceScreen()));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Workspace is for brand operators'), findsOneWidget);
+      expect(find.textContaining('Creators browse campaigns'), findsOneWidget);
+    } finally {
+      authSessionStore.clear();
+    }
+  });
+
   testWidgets('Profile screen renders creator hero from API data', (
     WidgetTester tester,
   ) async {
@@ -904,6 +982,119 @@ class _FakeDiscoverRepository implements DiscoverFeedRepository {
   Future<DiscoverCommentLikeState> toggleCommentLike(String commentId) async {
     commentLikeCalls.add(commentId);
     return DiscoverCommentLikeState(id: commentId, liked: true, likeCount: 3);
+  }
+}
+
+class _FakeWorkspaceRepository implements WorkspaceRepository {
+  final List<String> overviewCalls = [];
+  final List<String> activityCalls = [];
+  final List<String> performanceCalls = [];
+
+  @override
+  void close() {}
+
+  @override
+  Future<WorkspaceOverview> fetchOverview(String workspaceId) async {
+    overviewCalls.add(workspaceId);
+    return const WorkspaceOverview(
+      campaigns: WorkspaceCampaignStats(
+        live: 3,
+        draft: 2,
+        paused: 0,
+        closed: 1,
+        totalCreatorSlots: 12,
+        reservedBudgetMin: 120000,
+        reservedBudgetMax: 180000,
+        currency: 'INR',
+      ),
+      applications: WorkspaceApplicationStats(
+        pending: 4,
+        accepted: 8,
+        rejected: 2,
+        total: 14,
+      ),
+      health: WorkspaceHealthScore(
+        overallScore: 82,
+        briefQuality: 88,
+        budgetClarity: 76,
+        approvalSpeed: 81,
+        briefQualityReason: 'All briefs are well-structured',
+        budgetClarityReason: 'All live campaigns have budgets defined',
+        approvalSpeedReason: 'Avg. 2d review time',
+      ),
+    );
+  }
+
+  @override
+  Future<WorkspaceActivity> fetchActivity(String workspaceId) async {
+    activityCalls.add(workspaceId);
+    return WorkspaceActivity(
+      items: [
+        WorkspaceActivityEntry(
+          id: 'activity-1',
+          event: 'CREATOR_APPLIED',
+          label: 'Anya Rao applied to GlowLab reel launch',
+          createdAt: DateTime.now().subtract(const Duration(hours: 2)),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Future<CampaignPerformance> fetchCampaignPerformance(
+    String workspaceId, {
+    int days = 30,
+  }) async {
+    performanceCalls.add(workspaceId);
+    return CampaignPerformance(
+      days: days,
+      dailyApplications: [
+        DailyApplicationPoint(
+          date: DateTime.now().subtract(const Duration(days: 2)),
+          count: 1,
+        ),
+        DailyApplicationPoint(
+          date: DateTime.now().subtract(const Duration(days: 1)),
+          count: 3,
+        ),
+      ],
+      perCampaign: const [
+        CampaignPerformanceSummary(
+          campaignId: 'campaign-1',
+          title: 'GlowLab reel launch',
+          status: 'OPEN',
+          applicationsInPeriod: 4,
+          totalApplications: 9,
+          pendingApplications: 4,
+          acceptedApplications: 5,
+        ),
+      ],
+      summary: const CampaignPerformanceTotals(
+        totalApplications: 4,
+        avgPerDay: 2,
+        peakDay: null,
+        peakCount: 3,
+      ),
+    );
+  }
+
+  @override
+  Future<List<CampaignRecord>> fetchWorkspaceCampaigns(
+    String workspaceId,
+  ) async {
+    return [];
+  }
+
+  @override
+  Future<CampaignRecord> fetchWorkspaceCampaign(String campaignId) async {
+    return _FakeCampaignRepository._campaign;
+  }
+
+  @override
+  Future<List<WorkspaceCampaignApplication>> fetchCampaignApplications(
+    String campaignId,
+  ) async {
+    return const [];
   }
 }
 

@@ -289,13 +289,17 @@ class CampaignRecord {
       requiredContentTypes: _stringList(json['requiredContentTypes']),
       requiredLanguages: _stringList(json['requiredLanguages']),
       tierRequirement: _string(json['tierRequirement']) ?? 'ANY',
-      matchScore: _int(json['matchScore'], fallback: 80),
+      matchScore: _int(json['matchScore']),
       hasApplied: _bool(json['hasApplied']),
       isPublic: _bool(json['isPublic'], fallback: true),
       isFeatured: _bool(json['isFeatured']),
       deliverables: CampaignDeliverables.fromJson(json),
-      dos: _stringList(deliverablePayload['dos']),
-      donts: _stringList(deliverablePayload['donts']),
+      dos: _stringList(json['dos']).isNotEmpty
+          ? _stringList(json['dos'])
+          : _stringList(deliverablePayload['dos']),
+      donts: _stringList(json['donts']).isNotEmpty
+          ? _stringList(json['donts'])
+          : _stringList(deliverablePayload['donts']),
       applicationDeadline: applicationDeadline,
       campaignStartDate: _date(json['campaignStartDate']),
       campaignEndDate: _date(json['campaignEndDate']),

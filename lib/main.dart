@@ -21,6 +21,8 @@ import 'features/discover/widgets/discover_header.dart';
 import 'features/messaging/messaging_screen.dart';
 import 'features/notifications/notifications_screen.dart';
 import 'features/profile/profile_screen.dart';
+import 'features/workspace/utils/workspace_helpers.dart';
+import 'features/workspace/workspace_screen.dart';
 
 // ── App-level ThemeProvider ─────────────────────────────────────────────────
 // In a production app this is typically injected via a DI framework
@@ -139,31 +141,10 @@ class _TierloomShellState extends State<TierloomShell> {
     _discoverPostId = widget.initialDiscoverPostId;
   }
 
-  static const _destinations = [
-    NavigationDestination(
-      icon: Icon(Icons.explore_outlined),
-      selectedIcon: Icon(Icons.explore),
-      label: 'Discover',
-    ),
-    NavigationDestination(
-      icon: Icon(Icons.campaign_outlined),
-      selectedIcon: Icon(Icons.campaign),
-      label: 'Campaigns',
-    ),
-    NavigationDestination(
-      icon: Icon(Icons.chat_bubble_outline_rounded),
-      selectedIcon: Icon(Icons.chat_bubble_rounded),
-      label: 'Inbox',
-    ),
-    NavigationDestination(
-      icon: Icon(Icons.notifications_none_rounded),
-      selectedIcon: Icon(Icons.notifications_rounded),
-      label: 'Notifications',
-    ),
-  ];
-
   @override
   Widget build(BuildContext context) {
+    final destinations = _destinationsFor(authSessionStore.user);
+
     return Scaffold(
       key: _scaffoldKey,
       appBar: null,
@@ -182,7 +163,7 @@ class _TierloomShellState extends State<TierloomShell> {
           child: NavigationBar(
             selectedIndex: _selectedIndex,
             onDestinationSelected: _handleBottomDestinationSelected,
-            destinations: _destinations,
+            destinations: destinations,
           ),
         ),
       ),
@@ -235,7 +216,9 @@ class _TierloomShellState extends State<TierloomShell> {
           onChromeVisibilityChanged: _handleDiscoverChromeVisibilityChanged,
         );
       case 1:
-        return const CampaignsScreen();
+        return isWorkspaceRole(authSessionStore.user?.systemRole)
+            ? const WorkspaceScreen()
+            : const CampaignsScreen();
       case 2:
         return const InboxScreen();
       case 3:
@@ -245,6 +228,38 @@ class _TierloomShellState extends State<TierloomShell> {
       singlePostId: _discoverPostId,
       onChromeVisibilityChanged: _handleDiscoverChromeVisibilityChanged,
     );
+  }
+
+  List<NavigationDestination> _destinationsFor(AuthUser? user) {
+    final hasWorkspace = isWorkspaceRole(user?.systemRole);
+    return [
+      const NavigationDestination(
+        icon: Icon(Icons.explore_outlined),
+        selectedIcon: Icon(Icons.explore),
+        label: 'Discover',
+      ),
+      NavigationDestination(
+        icon: Icon(
+          hasWorkspace
+              ? Icons.business_center_outlined
+              : Icons.campaign_outlined,
+        ),
+        selectedIcon: Icon(
+          hasWorkspace ? Icons.business_center : Icons.campaign,
+        ),
+        label: hasWorkspace ? 'Workspace' : 'Campaigns',
+      ),
+      const NavigationDestination(
+        icon: Icon(Icons.chat_bubble_outline_rounded),
+        selectedIcon: Icon(Icons.chat_bubble_rounded),
+        label: 'Inbox',
+      ),
+      const NavigationDestination(
+        icon: Icon(Icons.notifications_none_rounded),
+        selectedIcon: Icon(Icons.notifications_rounded),
+        label: 'Notifications',
+      ),
+    ];
   }
 
   void _handleDiscoverChromeVisibilityChanged(bool visible) {
