@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_quill/flutter_quill.dart';
 import 'core/platform/app_link_service.dart';
 import 'core/providers/theme_provider.dart';
 import 'core/theme/app_colors.dart';
@@ -95,6 +97,13 @@ class _TierloomAppState extends State<TierloomApp> {
           // ThemeMode.system by default — follows device appearance setting.
           // Call themeProvider.setThemeMode() anywhere to override at runtime.
           themeMode: themeProvider.themeMode,
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            FlutterQuillLocalizations.delegate,
+          ],
+          supportedLocales: FlutterQuillLocalizations.supportedLocales,
 
           home: const LoginScreen(),
           routes: {'/home': (_) => const TierloomShell()},
@@ -150,11 +159,6 @@ class _TierloomShellState extends State<TierloomShell> {
       selectedIcon: Icon(Icons.notifications_rounded),
       label: 'Notifications',
     ),
-    NavigationDestination(
-      icon: Icon(Icons.person_outline),
-      selectedIcon: Icon(Icons.person),
-      label: 'Profile',
-    ),
   ];
 
   @override
@@ -167,9 +171,7 @@ class _TierloomShellState extends State<TierloomShell> {
         onDestinationSelected: _handleProfileMenuSelection,
         onSignOut: _handleSignOut,
       ),
-      body: _menuDestination == null
-          ? _pageForIndex(_selectedIndex)
-          : _ProfileMenuPage(destination: _menuDestination!),
+      body: _body,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
         onDestinationSelected: _handleBottomDestinationSelected,
@@ -182,16 +184,10 @@ class _TierloomShellState extends State<TierloomShell> {
     if (_menuDestination != null) {
       return _menuDestination!;
     }
-    return _selectedIndex == 4
-        ? _ProfileMenuDestination.profile
-        : _ProfileMenuDestination.none;
+    return _ProfileMenuDestination.none;
   }
 
   void _handleBottomDestinationSelected(int index) {
-    if (index == 4) {
-      _scaffoldKey.currentState?.openDrawer();
-      return;
-    }
     setState(() {
       _selectedIndex = index;
       _menuDestination = null;
@@ -201,14 +197,7 @@ class _TierloomShellState extends State<TierloomShell> {
 
   void _handleProfileMenuSelection(_ProfileMenuDestination destination) {
     Navigator.of(context).pop();
-    setState(() {
-      if (destination == _ProfileMenuDestination.profile) {
-        _selectedIndex = 4;
-        _menuDestination = null;
-      } else {
-        _menuDestination = destination;
-      }
-    });
+    setState(() => _menuDestination = destination);
   }
 
   void _handleSignOut() {
@@ -230,10 +219,17 @@ class _TierloomShellState extends State<TierloomShell> {
         return const InboxScreen();
       case 3:
         return const NotificationsScreen();
-      case 4:
-        return const ProfileScreen();
     }
     return DiscoverScreen(singlePostId: _discoverPostId);
+  }
+
+  Widget get _body {
+    final destination = _menuDestination;
+    if (destination == null) return _pageForIndex(_selectedIndex);
+    if (destination == _ProfileMenuDestination.profile) {
+      return const ProfileScreen();
+    }
+    return _ProfileMenuPage(destination: destination);
   }
 }
 
@@ -726,60 +722,6 @@ String _roleLabelFor(SystemRole? role) {
     case SystemRole.creator:
     case null:
       return 'Creator';
-  }
-}
-
-class _PostNewContentPage extends StatelessWidget {
-  const _PostNewContentPage();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Material(
-      color: theme.scaffoldBackgroundColor,
-      child: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            DiscoverHeader(colors: DiscoverColors.of(context)),
-            Expanded(
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpacing.pagePadding),
-                  child: Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(AppSpacing.xl),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.add_box_outlined,
-                            size: 44,
-                            color: theme.colorScheme.primary,
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          Text(
-                            'Post new content',
-                            style: theme.textTheme.titleLarge,
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          Text(
-                            'Create a Discover update from here once the composer API is ready.',
-                            style: theme.textTheme.bodyMedium,
-                            textAlign: TextAlign.center,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }
 

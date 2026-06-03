@@ -22,20 +22,46 @@ List<InlineSpan> tiptapSpans(
   final spans = <InlineSpan>[];
   for (final block in blocks) {
     if (block is! Map) continue;
-    final type = block['type'] as String? ?? 'paragraph';
-    final blockStyle = _blockStyle(type, baseStyle, colors);
-    final prefix = type == 'bulletList' ? '• ' : '';
-
     if (spans.isNotEmpty) spans.add(const TextSpan(text: '\n'));
-    if (prefix.isNotEmpty) spans.add(TextSpan(text: prefix, style: blockStyle));
-    spans.addAll(_inlineSpans(block['content'], blockStyle, colors));
-
-    if (type == 'heading') spans.add(const TextSpan(text: '\n'));
+    spans.addAll(_blockSpans(block, baseStyle, colors));
   }
 
   return spans.isEmpty
       ? textWithHashtags(fallbackText, baseStyle, colors)
       : spans;
+}
+
+List<InlineSpan> _blockSpans(
+  Map block,
+  TextStyle baseStyle,
+  DiscoverColors colors, {
+  int orderedStart = 1,
+}) {
+  final type = block['type'] as String? ?? 'paragraph';
+
+  if (type == 'bulletList' || type == 'orderedList') {
+    final items = block['content'];
+    if (items is! List) return const [];
+
+    final spans = <InlineSpan>[];
+    var number = orderedStart;
+    for (final item in items) {
+      if (item is! Map) continue;
+      if (spans.isNotEmpty) spans.add(const TextSpan(text: '\n'));
+      final prefix = type == 'orderedList' ? '${number++}. ' : '• ';
+      spans.add(TextSpan(text: prefix, style: baseStyle));
+      spans.addAll(_inlineSpans(item['content'], baseStyle, colors));
+    }
+    return spans;
+  }
+
+  final blockStyle = _blockStyle(type, baseStyle, colors);
+  final spans = _inlineSpans(block['content'], blockStyle, colors);
+
+  if (type == 'heading') {
+    return [...spans, const TextSpan(text: '\n')];
+  }
+  return spans;
 }
 
 List<InlineSpan> _inlineSpans(
@@ -63,17 +89,32 @@ List<InlineSpan> _inlineSpans(
       continue;
     }
 
-    spans.addAll(_inlineSpans(node['content'], style, colors));
+    if (type == 'bulletList' || type == 'orderedList') {
+      spans.addAll(_blockSpans(node, style, colors));
+      continue;
+    }
+
+    if (type == 'paragraph' || type == 'listItem') {
+      if (spans.isNotEmpty && type == 'paragraph') {
+        spans.add(const TextSpan(text: '\n'));
+      }
+      spans.addAll(_inlineSpans(node['content'], style, colors));
+      continue;
+    }
+
+    spans.addAll(
+      _inlineSpans(
+        node['content'],
+        _blockStyle(type ?? '', style, colors),
+        colors,
+      ),
+    );
   }
 
   return spans;
 }
 
-TextStyle _blockStyle(
-  String type,
-  TextStyle baseStyle,
-  DiscoverColors colors,
-) {
+TextStyle _blockStyle(String type, TextStyle baseStyle, DiscoverColors colors) {
   switch (type) {
     case 'heading':
       return baseStyle.copyWith(
@@ -110,6 +151,8 @@ TextStyle _markStyle(Map node, TextStyle style, DiscoverColors colors) {
         nextStyle = nextStyle.copyWith(fontStyle: FontStyle.italic);
       case 'strike':
         nextStyle = nextStyle.copyWith(decoration: TextDecoration.lineThrough);
+      case 'underline':
+        nextStyle = nextStyle.copyWith(decoration: TextDecoration.underline);
       case 'code':
         nextStyle = nextStyle.copyWith(
           fontFamily: 'monospace',

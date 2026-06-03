@@ -6,6 +6,9 @@
 // tree, read text, and verify that the values of widget properties are correct.
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_quill/flutter_quill.dart';
+import 'package:flutter_quill_test/flutter_quill_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tierloom_android/features/auth/data/auth_models.dart';
@@ -63,13 +66,62 @@ void main() {
     final repository = _FakeDiscoverRepository();
 
     await tester.pumpWidget(
-      MaterialApp(home: DiscoverScreen(feedRepository: repository)),
+      MaterialApp(
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          FlutterQuillLocalizations.delegate,
+        ],
+        supportedLocales: FlutterQuillLocalizations.supportedLocales,
+        home: Scaffold(body: DiscoverScreen(feedRepository: repository)),
+      ),
     );
     await tester.pumpAndSettle();
 
     expect(find.text('Search'), findsOneWidget);
     expect(find.text('Live creator launch'), findsOneWidget);
     expect(find.text('Ravina Kamboj'), findsOneWidget);
+  });
+
+  testWidgets('Discover screen creates text posts', (
+    WidgetTester tester,
+  ) async {
+    final repository = _FakeDiscoverRepository();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          FlutterQuillLocalizations.delegate,
+        ],
+        supportedLocales: FlutterQuillLocalizations.supportedLocales,
+        home: Scaffold(body: DiscoverScreen(feedRepository: repository)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Post new content'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('New Post'), findsOneWidget);
+    expect(find.text('Brand Collab'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).at(0), 'Mobile post');
+    await tester.quillEnterText(
+      find.byKey(const ValueKey('discover-post-body-editor')),
+      'Sharing a mobile Discover update #launch\n',
+    );
+    await tester.tap(find.text('Post to Discover'));
+    await tester.pumpAndSettle();
+
+    expect(repository.createdPostDrafts, hasLength(1));
+    expect(repository.createdPostDrafts.single.title, 'Mobile post');
+    expect(repository.createdPostDrafts.single.tags, ['launch']);
+    expect(find.text('Mobile post'), findsOneWidget);
+    expect(find.text('Post published.'), findsOneWidget);
   });
 
   testWidgets('Discover screen follows post actors', (
@@ -394,6 +446,7 @@ class _FakeDiscoverRepository implements DiscoverFeedRepository {
   final List<String> commentListCalls = [];
   final List<String> createdComments = [];
   final List<String> commentLikeCalls = [];
+  final List<DiscoverCreatePostDraft> createdPostDrafts = [];
 
   @override
   void close() {}
@@ -439,6 +492,39 @@ class _FakeDiscoverRepository implements DiscoverFeedRepository {
   @override
   Future<DiscoverPost> fetchPost(String postId) async =>
       (await fetchFeed()).posts.first;
+
+  @override
+  Future<DiscoverPost> createPost(DiscoverCreatePostDraft draft) async {
+    createdPostDrafts.add(draft);
+    return DiscoverPost(
+      id: 'created-post-${createdPostDrafts.length}',
+      actorId: 'user-1',
+      role: 'CREATOR',
+      actorName: 'API Creator',
+      actorHandle: '@api_creator',
+      actorRoleLabel: 'Creator',
+      timestampLabel: 'Just now',
+      tone: DiscoverTone.cyan,
+      formatLabel: draft.formatLabel,
+      title: draft.title,
+      body: draft.body,
+      bodyJson: draft.bodyJson,
+      mediaKind: DiscoverMediaKind.announcement,
+      mediaTitle: draft.mediaTitle,
+      mediaMeta: draft.mediaMeta ?? '',
+      mediaAspectRatio: draft.mediaAspectRatio ?? '',
+      engagement: const DiscoverEngagement(
+        likes: 0,
+        comments: 0,
+        reposts: 0,
+        shares: 0,
+        signals: 0,
+      ),
+      viewerLiked: false,
+      viewerFollowing: false,
+      viewerReposted: false,
+    );
+  }
 
   @override
   Future<DiscoverFollowState> followUser(String targetUserId) async {

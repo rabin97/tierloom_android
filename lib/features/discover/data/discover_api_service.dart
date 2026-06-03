@@ -9,6 +9,7 @@ import 'discover_models.dart';
 abstract class DiscoverFeedRepository {
   Future<DiscoverFeedPage> fetchFeed({String? cursor, int limit = 20});
   Future<DiscoverPost> fetchPost(String postId);
+  Future<DiscoverPost> createPost(DiscoverCreatePostDraft draft);
   Future<DiscoverFollowState> followUser(String targetUserId);
   Future<DiscoverFollowState> unfollowUser(String targetUserId);
   Future<DiscoverToggleEngagementState> togglePostLike(String postId);
@@ -104,6 +105,33 @@ class DiscoverApiService implements DiscoverFeedRepository {
         'Could not reach the server. Check your connection and try again.',
       );
     }
+  }
+
+  @override
+  Future<DiscoverPost> createPost(DiscoverCreatePostDraft draft) async {
+    String? mediaKey;
+    final attachment = draft.attachment;
+
+    if (attachment != null) {
+      final presigned = await _createPresignedUpload(draft, attachment);
+      await _uploadAttachment(presigned, attachment);
+      mediaKey = presigned.key;
+    }
+
+    final response = await _postAuthedJson(
+      'discovery/posts',
+      draft.toJson(mediaKey: mediaKey),
+      errorMessage: 'Please sign in to create posts.',
+      responseMessage: 'The created post response could not be read.',
+    );
+    final payload = response['data'] is Map<String, dynamic>
+        ? response['data'] as Map<String, dynamic>
+        : response;
+    final post = DiscoverPost.fromJson(payload, 0);
+    if (post == null) {
+      throw const ApiException('The created post response could not be read.');
+    }
+    return post;
   }
 
   @override
@@ -308,6 +336,63 @@ class DiscoverApiService implements DiscoverFeedRepository {
         'Could not reach the server. Check your connection and try again.',
       );
     }
+  }
+
+  Future<DiscoverPresignedUpload> _createPresignedUpload(
+    DiscoverCreatePostDraft draft,
+    DiscoverPostAttachment attachment,
+  ) async {
+    final response = await _postAuthedJson(
+      'discovery/uploads/presign',
+      {
+        'fileName': attachment.fileName,
+        'contentType': attachment.contentType,
+        'contentLength': attachment.contentLength,
+        'mediaKind': draft.mediaKind,
+      },
+      errorMessage: 'Please sign in to upload media.',
+      responseMessage: 'The upload response could not be read.',
+    );
+    try {
+      return DiscoverPresignedUpload.fromJson(response);
+    } on FormatException {
+      throw const ApiException('The upload response could not be read.');
+    }
+  }
+
+  Future<void> _uploadAttachment(
+    DiscoverPresignedUpload presigned,
+    DiscoverPostAttachment attachment,
+  ) async {
+    try {
+      final uploadStream = attachment.readStream ?? _fileStream(attachment);
+      await _client.uploadStream(
+        presigned.uploadUrl,
+        method: presigned.method,
+        stream: uploadStream,
+        contentLength: attachment.contentLength,
+        headers: presigned.headers,
+        contentType: attachment.contentType,
+      );
+    } on ApiException {
+      rethrow;
+    } on FileSystemException {
+      throw const ApiException('The selected file could not be read.');
+    } on TimeoutException {
+      throw const ApiException('The upload took too long.');
+    } on SocketException {
+      throw const ApiException(
+        'Could not upload media. Check your connection and try again.',
+      );
+    }
+  }
+
+  Stream<List<int>> _fileStream(DiscoverPostAttachment attachment) {
+    final path = attachment.path;
+    if (path == null || path.isEmpty) {
+      throw const FileSystemException('Missing selected file path.');
+    }
+    return File(path).openRead();
   }
 
   Future<Map<String, dynamic>> _postAuthedJson(

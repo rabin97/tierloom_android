@@ -6,9 +6,10 @@ import '../utils/discover_colors.dart';
 import 'discover_avatar.dart';
 
 class DiscoverHeader extends StatelessWidget {
-  const DiscoverHeader({super.key, required this.colors});
+  const DiscoverHeader({super.key, required this.colors, this.onCreatePost});
 
   final DiscoverColors colors;
+  final VoidCallback? onCreatePost;
 
   @override
   Widget build(BuildContext context) {
@@ -66,7 +67,7 @@ class DiscoverHeader extends StatelessWidget {
             ),
             const SizedBox(width: 14),
             IconButton(
-              onPressed: () {},
+              onPressed: onCreatePost,
               tooltip: 'Post new content',
               icon: Icon(Icons.add_box_outlined, color: colors.textSecondary),
             ),

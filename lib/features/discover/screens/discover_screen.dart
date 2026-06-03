@@ -13,6 +13,7 @@ import '../widgets/discover_feed_footer.dart';
 import '../widgets/discover_header.dart';
 import '../widgets/discover_comments_sheet.dart';
 import '../widgets/discover_post_card.dart';
+import '../widgets/discover_post_composer_sheet.dart';
 
 class DiscoverScreen extends StatefulWidget {
   const DiscoverScreen({
@@ -470,6 +471,18 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     );
   }
 
+  Future<void> _openPostComposer() async {
+    final post = await DiscoverPostComposerSheet.show(
+      context,
+      repository: _feedRepository,
+    );
+    if (!mounted || post == null) return;
+    setState(() => _posts = [post, ..._posts]);
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Post published.')));
+  }
+
   Future<void> _loadMore() async {
     if (_isInitialLoading ||
         _isLoadingMore ||
@@ -532,7 +545,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         bottom: false,
         child: Column(
           children: [
-            DiscoverHeader(colors: colors),
+            DiscoverHeader(colors: colors, onCreatePost: _openPostComposer),
             Expanded(child: _buildFeed(colors)),
           ],
         ),

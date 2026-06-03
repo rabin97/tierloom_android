@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 class DiscoverFeedPage {
@@ -265,6 +266,103 @@ class DiscoverShareState {
   }
 }
 
+class DiscoverCreatePostDraft {
+  const DiscoverCreatePostDraft({
+    required this.title,
+    required this.body,
+    required this.bodyJson,
+    required this.format,
+    required this.formatLabel,
+    required this.tone,
+    required this.mediaKind,
+    required this.mediaTitle,
+    required this.mediaAspectRatio,
+    required this.tags,
+    required this.modes,
+    this.mediaMeta,
+    this.attachment,
+  });
+
+  final String title;
+  final String body;
+  final Map<String, Object?> bodyJson;
+  final String format;
+  final String formatLabel;
+  final String tone;
+  final String mediaKind;
+  final String mediaTitle;
+  final String? mediaMeta;
+  final String? mediaAspectRatio;
+  final List<String> tags;
+  final List<String> modes;
+  final DiscoverPostAttachment? attachment;
+
+  Map<String, dynamic> toJson({String? mediaKey}) => {
+    'title': title,
+    'body': body,
+    'bodyJson': bodyJson,
+    'format': format,
+    'formatLabel': formatLabel,
+    'tone': tone,
+    'mediaKind': mediaKind,
+    'mediaTitle': mediaTitle,
+    if (mediaMeta != null && mediaMeta!.isNotEmpty) 'mediaMeta': mediaMeta,
+    if (mediaAspectRatio != null && mediaAspectRatio!.isNotEmpty)
+      'mediaAspectRatio': mediaAspectRatio,
+    if (mediaKey != null && mediaKey.isNotEmpty) 'mediaKey': mediaKey,
+    if (tags.isNotEmpty) 'tags': tags,
+    if (modes.isNotEmpty) 'modes': modes,
+  };
+}
+
+class DiscoverPostAttachment {
+  const DiscoverPostAttachment({
+    this.path,
+    this.readStream,
+    required this.fileName,
+    required this.contentType,
+    required this.contentLength,
+  });
+
+  final String? path;
+  final Stream<List<int>>? readStream;
+  final String fileName;
+  final String contentType;
+  final int contentLength;
+}
+
+class DiscoverPresignedUpload {
+  const DiscoverPresignedUpload({
+    required this.uploadUrl,
+    required this.publicUrl,
+    required this.key,
+    required this.method,
+    required this.headers,
+  });
+
+  final Uri uploadUrl;
+  final String publicUrl;
+  final String key;
+  final String method;
+  final Map<String, String> headers;
+
+  factory DiscoverPresignedUpload.fromJson(Map<String, dynamic> json) {
+    final payload = _record(json['data']) ?? json;
+    final uploadUrl = _string(payload['uploadUrl']);
+    if (uploadUrl == null) {
+      throw const FormatException('Missing upload URL.');
+    }
+
+    return DiscoverPresignedUpload(
+      uploadUrl: Uri.parse(uploadUrl),
+      publicUrl: _string(payload['publicUrl']) ?? '',
+      key: _string(payload['key']) ?? '',
+      method: _string(payload['method']) ?? 'PUT',
+      headers: _headers(payload['headers']),
+    );
+  }
+}
+
 enum DiscoverCommentSort {
   top('top', 'Top'),
   newest('new', 'Newest'),
@@ -525,6 +623,15 @@ Map<String, Object?>? _record(Object? value) {
 }
 
 List<Object?>? _list(Object? value) => value is List ? value : null;
+
+Map<String, String> _headers(Object? value) {
+  final record = _record(value);
+  if (record == null) return const {};
+  return {
+    for (final entry in record.entries)
+      if (entry.value != null) entry.key: '${entry.value}',
+  };
+}
 
 String? _string(Object? value) {
   if (value is! String) return null;

@@ -115,6 +115,61 @@ class ApiClient {
     return _readJsonResponse(request);
   }
 
+  Future<void> uploadBytes(
+    Uri uri, {
+    required String method,
+    required List<int> bytes,
+    Map<String, String> headers = const {},
+    String? contentType,
+  }) async {
+    await uploadStream(
+      uri,
+      method: method,
+      stream: Stream<List<int>>.value(bytes),
+      contentLength: bytes.length,
+      headers: headers,
+      contentType: contentType,
+    );
+  }
+
+  Future<void> uploadStream(
+    Uri uri, {
+    required String method,
+    required Stream<List<int>> stream,
+    required int contentLength,
+    Map<String, String> headers = const {},
+    String? contentType,
+  }) async {
+    final request = await _httpClient.openUrl(method.toUpperCase(), uri);
+    request.contentLength = contentLength;
+    final hasContentType = headers.keys.any(
+      (key) => key.toLowerCase() == HttpHeaders.contentTypeHeader,
+    );
+    if (!hasContentType && contentType != null && contentType.isNotEmpty) {
+      request.headers.contentType = ContentType.parse(contentType);
+    }
+    headers.forEach((key, value) {
+      if (key.toLowerCase() == HttpHeaders.contentTypeHeader) {
+        request.headers.contentType = ContentType.parse(value);
+      } else {
+        request.headers.set(key, value);
+      }
+    });
+    await request.addStream(stream).timeout(const Duration(minutes: 2));
+
+    final response = await request.close().timeout(const Duration(minutes: 2));
+    final rawBody = await response.transform(utf8.decoder).join();
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw ApiException(
+        rawBody.trim().isNotEmpty
+            ? rawBody.trim()
+            : 'Upload failed (${response.statusCode}).',
+        statusCode: response.statusCode,
+      );
+    }
+  }
+
   Future<Map<String, dynamic>> _readJsonResponse(
     HttpClientRequest request,
   ) async {
