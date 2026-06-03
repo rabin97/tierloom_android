@@ -27,11 +27,18 @@ class DiscoverHeader extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
         child: Row(
           children: [
-            DiscoverAvatar(
-              name: displayName,
-              imageUrl: avatarUrl,
-              size: 48,
-              colors: colors,
+            Tooltip(
+              message: 'Open user menu',
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () => Scaffold.maybeOf(context)?.openDrawer(),
+                child: DiscoverAvatar(
+                  name: displayName,
+                  imageUrl: avatarUrl,
+                  size: 48,
+                  colors: colors,
+                ),
+              ),
             ),
             const SizedBox(width: 14),
             Expanded(

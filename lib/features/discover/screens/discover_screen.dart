@@ -1,20 +1,29 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/platform/native_share_service.dart';
+import '../../auth/data/auth_session_store.dart';
 import '../data/discover_api_service.dart';
 import '../data/discover_models.dart';
 import '../utils/discover_colors.dart';
 import '../utils/discover_helpers.dart';
+import '../utils/discover_share_links.dart';
 import '../widgets/discover_empty_state.dart';
 import '../widgets/discover_error_state.dart';
 import '../widgets/discover_feed_footer.dart';
 import '../widgets/discover_header.dart';
+import '../widgets/discover_comments_sheet.dart';
 import '../widgets/discover_post_card.dart';
 
 class DiscoverScreen extends StatefulWidget {
-  const DiscoverScreen({super.key, DiscoverFeedRepository? feedRepository})
-      : _feedRepository = feedRepository;
+  const DiscoverScreen({
+    super.key,
+    DiscoverFeedRepository? feedRepository,
+    String? singlePostId,
+  }) : _feedRepository = feedRepository,
+       _singlePostId = singlePostId;
 
   final DiscoverFeedRepository? _feedRepository;
+  final String? _singlePostId;
 
   @override
   State<DiscoverScreen> createState() => _DiscoverScreenState();
@@ -25,6 +34,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
   late final DiscoverFeedRepository _feedRepository;
   late final bool _ownsRepository;
+  final _shareService = const NativeShareService();
   final _scrollController = ScrollController();
 
   List<DiscoverPost> _posts = const [];
@@ -33,6 +43,16 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   bool _isInitialLoading = true;
   bool _isLoadingMore = false;
   String? _error;
+  final Map<String, bool> _followOverrides = {};
+  final Set<String> _pendingFollowKeys = {};
+  final Map<String, bool> _likeOverrides = {};
+  final Map<String, int> _likeCountOverrides = {};
+  final Set<String> _pendingLikePostIds = {};
+  final Map<String, bool> _repostOverrides = {};
+  final Map<String, int> _repostCountOverrides = {};
+  final Set<String> _pendingRepostTargetIds = {};
+  final Map<String, int> _commentCountOverrides = {};
+  final Set<String> _pendingDeletePostIds = {};
 
   @override
   void initState() {
@@ -41,6 +61,18 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     _ownsRepository = widget._feedRepository == null;
     _scrollController.addListener(_maybeLoadMore);
     _loadFirstPage();
+  }
+
+  @override
+  void didUpdateWidget(covariant DiscoverScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget._singlePostId != widget._singlePostId) {
+      _posts = const [];
+      _nextCursor = null;
+      _hasMore = true;
+      _error = null;
+      _loadFirstPage();
+    }
   }
 
   @override
@@ -58,7 +90,14 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     });
 
     try {
-      final page = await _feedRepository.fetchFeed(limit: _pageSize);
+      final singlePostId = widget._singlePostId;
+      final page = singlePostId == null
+          ? await _feedRepository.fetchFeed(limit: _pageSize)
+          : DiscoverFeedPage(
+              posts: [await _feedRepository.fetchPost(singlePostId)],
+              nextCursor: null,
+              hasMore: false,
+            );
       if (!mounted) return;
       setState(() {
         _posts = page.posts;
@@ -72,6 +111,358 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     } finally {
       if (mounted) setState(() => _isInitialLoading = false);
     }
+  }
+
+  bool _resolveFollowing(DiscoverPost post) {
+    final key = _actorFollowKey(post);
+    return key == null
+        ? post.viewerFollowing
+        : (_followOverrides[key] ?? post.viewerFollowing);
+  }
+
+  bool _isFollowPending(DiscoverPost post) {
+    final key = _actorFollowKey(post);
+    return key != null && _pendingFollowKeys.contains(key);
+  }
+
+  bool _canFollow(DiscoverPost post) {
+    final actorId = post.actorId;
+    if (actorId == null || actorId.isEmpty) return false;
+
+    final user = authSessionStore.user;
+    if (user == null) return false;
+    if (actorId == user.id) return false;
+
+    return _normalizeHandle(post.actorHandle) !=
+        _normalizeHandle(user.username);
+  }
+
+  Future<void> _toggleFollow(DiscoverPost post) async {
+    final key = _actorFollowKey(post);
+    final actorId = post.actorId;
+    if (key == null ||
+        actorId == null ||
+        !_canFollow(post) ||
+        _pendingFollowKeys.contains(key)) {
+      return;
+    }
+
+    final previous = _resolveFollowing(post);
+    final next = !previous;
+
+    setState(() {
+      _followOverrides[key] = next;
+      _pendingFollowKeys.add(key);
+    });
+
+    try {
+      final result = next
+          ? await _feedRepository.followUser(actorId)
+          : await _feedRepository.unfollowUser(actorId);
+      if (!mounted) return;
+      setState(() => _followOverrides[key] = result.isFollowing);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _followOverrides[key] = previous);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Follow failed. Please try again later.')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _pendingFollowKeys.remove(key));
+      }
+    }
+  }
+
+  String? _actorFollowKey(DiscoverPost post) {
+    final actorId = post.actorId?.trim();
+    if (actorId != null && actorId.isNotEmpty) return actorId;
+    final handle = _normalizeHandle(post.actorHandle);
+    return handle.isEmpty ? null : handle;
+  }
+
+  String _normalizeHandle(String value) =>
+      value.trim().replaceFirst(RegExp(r'^@'), '').toLowerCase();
+
+  bool _resolveLiked(DiscoverPost post) =>
+      _likeOverrides[post.id] ?? post.viewerLiked;
+
+  int _resolveLikeCount(DiscoverPost post) =>
+      _likeCountOverrides[post.id] ?? post.engagement.likes;
+
+  bool _isLikePending(DiscoverPost post) =>
+      _pendingLikePostIds.contains(post.id);
+
+  Future<void> _togglePostLike(DiscoverPost post) async {
+    if (_pendingLikePostIds.contains(post.id)) return;
+
+    final previousLiked = _resolveLiked(post);
+    final previousCount = _resolveLikeCount(post);
+    final nextLiked = !previousLiked;
+    final rawNextCount = previousCount + (nextLiked ? 1 : -1);
+    final nextCount = rawNextCount < 0 ? 0 : rawNextCount;
+
+    setState(() {
+      _likeOverrides[post.id] = nextLiked;
+      _likeCountOverrides[post.id] = nextCount;
+      _pendingLikePostIds.add(post.id);
+    });
+
+    try {
+      final result = await _feedRepository.togglePostLike(post.id);
+      if (!mounted) return;
+      setState(() {
+        _likeOverrides[post.id] = result.active;
+        _likeCountOverrides[post.id] = result.count;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _likeOverrides[post.id] = previousLiked;
+        _likeCountOverrides[post.id] = previousCount;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Like failed. Please try again later.')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _pendingLikePostIds.remove(post.id));
+      }
+    }
+  }
+
+  bool _resolveReposted(DiscoverPost post) {
+    final targetId = post.repostTargetId;
+    return _repostOverrides[targetId] ?? post.viewerReposted;
+  }
+
+  int _resolveRepostCount(DiscoverPost post) {
+    final targetId = post.repostTargetId;
+    return _repostCountOverrides[targetId] ?? post.engagement.reposts;
+  }
+
+  bool _isRepostPending(DiscoverPost post) =>
+      _pendingRepostTargetIds.contains(post.repostTargetId);
+
+  bool _canRepost(DiscoverPost post) {
+    final user = authSessionStore.user;
+    if (user == null) return false;
+    if (_isCurrentUserRepost(post)) return false;
+    return !_resolveReposted(post);
+  }
+
+  Future<void> _repostPost(DiscoverPost post) async {
+    final targetId = post.repostTargetId;
+    if (_pendingRepostTargetIds.contains(targetId) ||
+        _resolveReposted(post) ||
+        _isCurrentUserRepost(post)) {
+      return;
+    }
+
+    final previousReposted = _resolveReposted(post);
+    final previousCount = _resolveRepostCount(post);
+
+    setState(() {
+      _repostOverrides[targetId] = true;
+      _repostCountOverrides[targetId] = previousCount + 1;
+      _pendingRepostTargetIds.add(targetId);
+    });
+
+    try {
+      await _feedRepository.repostPost(targetId);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _repostOverrides[targetId] = previousReposted;
+        _repostCountOverrides[targetId] = previousCount;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Repost failed. Please try again later.')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _pendingRepostTargetIds.remove(targetId));
+      }
+    }
+  }
+
+  bool _isCurrentUserActor(DiscoverPost post) {
+    final user = authSessionStore.user;
+    if (user == null) return false;
+    if (post.actorId == user.id) return true;
+    return _normalizeHandle(post.actorHandle) ==
+        _normalizeHandle(user.username);
+  }
+
+  bool _isCurrentUserRepost(DiscoverPost post) =>
+      post.originalPostId != null && _isCurrentUserActor(post);
+
+  Future<void> _sharePost(DiscoverPost post) async {
+    final shareUri = buildDiscoverPostShareUri(
+      postId: post.repostTargetId,
+      referrer: authSessionStore.user,
+    );
+    final shareText = 'Check out this post on Tierloom: $shareUri';
+
+    try {
+      await _shareService.shareText(text: shareText, subject: post.title);
+      try {
+        await _feedRepository.sharePost(post.repostTargetId);
+      } catch (_) {
+        // Sharing still succeeded locally; recording is best-effort.
+      }
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Share failed. Please try again later.')),
+      );
+    }
+  }
+
+  bool _canManagePost(DiscoverPost post) => _isCurrentUserActor(post);
+
+  bool _isDeletingPost(DiscoverPost post) =>
+      _pendingDeletePostIds.contains(post.id);
+
+  Future<void> _deletePost(DiscoverPost post) async {
+    if (!_canManagePost(post) || _pendingDeletePostIds.contains(post.id)) {
+      return;
+    }
+
+    final previousPosts = _posts;
+
+    setState(() {
+      _pendingDeletePostIds.add(post.id);
+      _posts = _posts.where((item) => item.id != post.id).toList();
+    });
+
+    try {
+      await _feedRepository.deletePost(post.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Post deleted.')));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _posts = previousPosts);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Delete failed. Please try again later.')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _pendingDeletePostIds.remove(post.id));
+      }
+    }
+  }
+
+  Future<void> _confirmDeletePost(DiscoverPost post) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete post?'),
+        content: const Text(
+          'This will remove your Discover post from the feed.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFE11D48),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true) {
+      await _deletePost(post);
+    }
+  }
+
+  void _openPostOptions(DiscoverPost post) {
+    final colors = DiscoverColors.of(context);
+
+    showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => SafeArea(
+        child: Container(
+          margin: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: colors.card,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: colors.border),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 8),
+              Container(
+                width: 42,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: colors.border,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+              const SizedBox(height: 8),
+              ListTile(
+                leading: Icon(Icons.send_outlined, color: colors.textSecondary),
+                title: const Text('Share post'),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  _sharePost(post);
+                },
+              ),
+              ListTile(
+                leading: const Icon(
+                  Icons.delete_outline_rounded,
+                  color: Color(0xFFE11D48),
+                ),
+                title: const Text('Delete post'),
+                textColor: const Color(0xFFE11D48),
+                enabled: !_isDeletingPost(post),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  _confirmDeletePost(post);
+                },
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  int _resolveCommentCount(DiscoverPost post) =>
+      _commentCountOverrides[post.repostTargetId] ?? post.engagement.comments;
+
+  void _adjustCommentCount(DiscoverPost post, int delta) {
+    final targetId = post.repostTargetId;
+    final next = (_resolveCommentCount(post) + delta).clamp(0, 1 << 31);
+    setState(() => _commentCountOverrides[targetId] = next);
+  }
+
+  void _openComments(DiscoverPost post) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => DiscoverCommentsSheet(
+        post: post,
+        repository: _feedRepository,
+        onCommentCountChanged: (delta) => _adjustCommentCount(post, delta),
+      ),
+    );
   }
 
   Future<void> _loadMore() async {
@@ -147,10 +538,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   Widget _buildFeed(DiscoverColors colors) {
     if (_isInitialLoading) {
       return Center(
-        child: CircularProgressIndicator(
-          strokeWidth: 2,
-          color: colors.accent,
-        ),
+        child: CircularProgressIndicator(strokeWidth: 2, color: colors.accent),
       );
     }
 
@@ -180,8 +568,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
     final footerCount =
         ((_hasMore && _nextCursor != null) || _isLoadingMore || _error != null)
-            ? 1
-            : 0;
+        ? 1
+        : 0;
 
     return RefreshIndicator(
       color: colors.accent,
@@ -198,6 +586,25 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
             return DiscoverPostCard(
               key: ValueKey(_posts[index].id),
               post: _posts[index],
+              isFollowing: _resolveFollowing(_posts[index]),
+              isFollowPending: _isFollowPending(_posts[index]),
+              canFollow: _canFollow(_posts[index]),
+              onToggleFollow: () => _toggleFollow(_posts[index]),
+              isLiked: _resolveLiked(_posts[index]),
+              likeCount: _resolveLikeCount(_posts[index]),
+              isLikePending: _isLikePending(_posts[index]),
+              onToggleLike: () => _togglePostLike(_posts[index]),
+              isReposted: _resolveReposted(_posts[index]),
+              repostCount: _resolveRepostCount(_posts[index]),
+              commentCount: _resolveCommentCount(_posts[index]),
+              isRepostPending: _isRepostPending(_posts[index]),
+              canRepost: _canRepost(_posts[index]),
+              canManage: _canManagePost(_posts[index]),
+              isDeleting: _isDeletingPost(_posts[index]),
+              onRepost: () => _repostPost(_posts[index]),
+              onOpenComments: () => _openComments(_posts[index]),
+              onOpenPostOptions: () => _openPostOptions(_posts[index]),
+              onShare: () => _sharePost(_posts[index]),
             );
           }
 

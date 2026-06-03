@@ -16,6 +16,7 @@ import 'package:tierloom_android/features/campaigns/data/campaign_models.dart';
 import 'package:tierloom_android/features/discover/data/discover_api_service.dart';
 import 'package:tierloom_android/features/discover/data/discover_models.dart';
 import 'package:tierloom_android/features/discover/discover_screen.dart';
+import 'package:tierloom_android/features/discover/utils/discover_share_links.dart';
 import 'package:tierloom_android/features/notifications/data/notification_api_service.dart';
 import 'package:tierloom_android/features/notifications/data/notification_models.dart';
 import 'package:tierloom_android/features/notifications/notifications_screen.dart';
@@ -25,6 +26,29 @@ import 'package:tierloom_android/features/profile/profile_screen.dart';
 import 'package:tierloom_android/main.dart';
 
 void main() {
+  test('Discover share link uses mobile UTM and referrer', () {
+    final uri = buildDiscoverPostShareUri(
+      postId: 'post 1',
+      referrer: const AuthUser(
+        id: 'user-1',
+        email: 'creator@example.com',
+        username: 'api_creator',
+        firstName: 'API',
+        lastName: 'Creator',
+        systemRole: SystemRole.creator,
+        subscriptionTier: SubscriptionTier.free,
+      ),
+    );
+
+    expect(uri.toString(), startsWith('https://www.tierloom.com/posts/'));
+    expect(uri.pathSegments, ['posts', 'post 1']);
+    expect(uri.queryParameters['utm_source'], 'share');
+    expect(uri.queryParameters['utm_medium'], 'member_mobile_app');
+    expect(uri.queryParameters['utm_campaign'], 'discover_post');
+    expect(uri.queryParameters['rcm'], 'api_creator');
+    expect(discoverPostIdFromShareUri(uri), 'post 1');
+  });
+
   testWidgets('Tierloom app shows login screen', (WidgetTester tester) async {
     // Build our app and trigger a frame.
     await tester.pumpWidget(const TierloomApp());
@@ -46,6 +70,190 @@ void main() {
     expect(find.text('Search'), findsOneWidget);
     expect(find.text('Live creator launch'), findsOneWidget);
     expect(find.text('Ravina Kamboj'), findsOneWidget);
+  });
+
+  testWidgets('Discover screen follows post actors', (
+    WidgetTester tester,
+  ) async {
+    final repository = _FakeDiscoverRepository(actorId: 'creator-2');
+    authSessionStore.setSession(
+      const AuthSession(
+        accessToken: 'access-token',
+        refreshToken: 'refresh-token',
+        user: AuthUser(
+          id: 'user-1',
+          email: 'creator@example.com',
+          username: 'api_creator',
+          firstName: 'API',
+          lastName: 'Creator',
+          systemRole: SystemRole.creator,
+          subscriptionTier: SubscriptionTier.free,
+        ),
+      ),
+    );
+
+    try {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: DiscoverScreen(feedRepository: repository)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Follow'), findsOneWidget);
+
+      await tester.tap(find.text('Follow'));
+      await tester.pumpAndSettle();
+
+      expect(repository.followCalls, ['creator-2']);
+      expect(find.text('Follow'), findsNothing);
+    } finally {
+      authSessionStore.clear();
+    }
+  });
+
+  testWidgets('Discover screen likes and reposts posts', (
+    WidgetTester tester,
+  ) async {
+    final repository = _FakeDiscoverRepository(actorId: 'creator-2');
+    authSessionStore.setSession(
+      const AuthSession(
+        accessToken: 'access-token',
+        refreshToken: 'refresh-token',
+        user: AuthUser(
+          id: 'user-1',
+          email: 'creator@example.com',
+          username: 'api_creator',
+          firstName: 'API',
+          lastName: 'Creator',
+          systemRole: SystemRole.creator,
+          subscriptionTier: SubscriptionTier.free,
+        ),
+      ),
+    );
+
+    try {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: DiscoverScreen(feedRepository: repository)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('3'), findsOneWidget);
+
+      await tester.tap(find.text('Like'));
+      await tester.pumpAndSettle();
+
+      expect(repository.likeCalls, ['post-1']);
+      expect(find.text('4'), findsOneWidget);
+
+      await tester.tap(find.text('Repost'));
+      await tester.pumpAndSettle();
+
+      expect(repository.repostCalls, ['post-1']);
+      expect(find.text('1 reposts'), findsOneWidget);
+    } finally {
+      authSessionStore.clear();
+    }
+  });
+
+  testWidgets('Discover screen renders and creates comments', (
+    WidgetTester tester,
+  ) async {
+    final repository = _FakeDiscoverRepository(actorId: 'creator-2');
+    authSessionStore.setSession(
+      const AuthSession(
+        accessToken: 'access-token',
+        refreshToken: 'refresh-token',
+        user: AuthUser(
+          id: 'user-1',
+          email: 'creator@example.com',
+          username: 'api_creator',
+          firstName: 'API',
+          lastName: 'Creator',
+          systemRole: SystemRole.creator,
+          subscriptionTier: SubscriptionTier.free,
+        ),
+      ),
+    );
+
+    try {
+      await tester.pumpWidget(
+        MaterialApp(home: DiscoverScreen(feedRepository: repository)),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Comment'));
+      await tester.pumpAndSettle();
+
+      expect(repository.commentListCalls, ['post-1']);
+      expect(find.text('Comments'), findsOneWidget);
+      expect(find.text('Loved the hook here.'), findsOneWidget);
+      expect(find.text('What was the brief?'), findsOneWidget);
+
+      await tester.enterText(
+        find.byType(TextField),
+        'This is a fresh mobile comment.',
+      );
+      await tester.tap(find.byIcon(Icons.send_rounded));
+      await tester.pumpAndSettle();
+
+      expect(repository.createdComments, ['This is a fresh mobile comment.']);
+      expect(find.text('This is a fresh mobile comment.'), findsOneWidget);
+      expect(find.text('2 comments'), findsOneWidget);
+    } finally {
+      authSessionStore.clear();
+    }
+  });
+
+  testWidgets('Discover post options delete owned posts', (
+    WidgetTester tester,
+  ) async {
+    final repository = _FakeDiscoverRepository(actorId: 'user-1');
+    authSessionStore.setSession(
+      const AuthSession(
+        accessToken: 'access-token',
+        refreshToken: 'refresh-token',
+        user: AuthUser(
+          id: 'user-1',
+          email: 'creator@example.com',
+          username: 'api_creator',
+          firstName: 'API',
+          lastName: 'Creator',
+          systemRole: SystemRole.creator,
+          subscriptionTier: SubscriptionTier.free,
+        ),
+      ),
+    );
+
+    try {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: DiscoverScreen(feedRepository: repository)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Post options'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Share post'), findsOneWidget);
+      expect(find.text('Delete post'), findsOneWidget);
+
+      await tester.tap(find.text('Delete post'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Delete post?'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+      await tester.pumpAndSettle();
+
+      expect(repository.deleteCalls, ['post-1']);
+      expect(find.text('Live creator launch'), findsNothing);
+    } finally {
+      authSessionStore.clear();
+    }
   });
 
   testWidgets('Campaigns screen renders live campaign feed', (
@@ -174,6 +382,18 @@ void main() {
 }
 
 class _FakeDiscoverRepository implements DiscoverFeedRepository {
+  _FakeDiscoverRepository({this.actorId});
+
+  final String? actorId;
+  final List<String> followCalls = [];
+  final List<String> unfollowCalls = [];
+  final List<String> likeCalls = [];
+  final List<String> repostCalls = [];
+  final List<String> deleteCalls = [];
+  final List<String> commentListCalls = [];
+  final List<String> createdComments = [];
+  final List<String> commentLikeCalls = [];
+
   @override
   void close() {}
 
@@ -183,6 +403,7 @@ class _FakeDiscoverRepository implements DiscoverFeedRepository {
       posts: [
         DiscoverPost(
           id: 'post-1',
+          actorId: actorId,
           role: 'CREATOR',
           actorName: 'Ravina Kamboj',
           actorHandle: '@ravina',
@@ -199,18 +420,188 @@ class _FakeDiscoverRepository implements DiscoverFeedRepository {
           mediaAspectRatio: '',
           engagement: const DiscoverEngagement(
             likes: 3,
-            comments: 0,
+            comments: 1,
             reposts: 0,
             shares: 0,
             signals: 0,
           ),
           viewerLiked: false,
           viewerFollowing: false,
+          viewerReposted: false,
         ),
       ],
       nextCursor: null,
       hasMore: false,
     );
+  }
+
+  @override
+  Future<DiscoverPost> fetchPost(String postId) async =>
+      (await fetchFeed()).posts.first;
+
+  @override
+  Future<DiscoverFollowState> followUser(String targetUserId) async {
+    followCalls.add(targetUserId);
+    return const DiscoverFollowState(isFollowing: true);
+  }
+
+  @override
+  Future<DiscoverFollowState> unfollowUser(String targetUserId) async {
+    unfollowCalls.add(targetUserId);
+    return const DiscoverFollowState(isFollowing: false);
+  }
+
+  @override
+  Future<DiscoverToggleEngagementState> togglePostLike(String postId) async {
+    likeCalls.add(postId);
+    return const DiscoverToggleEngagementState(active: true, count: 4);
+  }
+
+  @override
+  Future<DiscoverPost> repostPost(String postId) async {
+    repostCalls.add(postId);
+    return DiscoverPost(
+      id: 'repost-1',
+      actorId: 'user-1',
+      originalPostId: postId,
+      role: 'CREATOR',
+      actorName: 'API Creator',
+      actorHandle: '@api_creator',
+      actorRoleLabel: 'Creator',
+      timestampLabel: 'Just now',
+      tone: DiscoverTone.cyan,
+      formatLabel: 'Repost',
+      title: 'Repost',
+      body: '',
+      bodyJson: null,
+      mediaKind: DiscoverMediaKind.announcement,
+      mediaTitle: '',
+      mediaMeta: '',
+      mediaAspectRatio: '',
+      engagement: const DiscoverEngagement(
+        likes: 0,
+        comments: 0,
+        reposts: 0,
+        shares: 0,
+        signals: 0,
+      ),
+      viewerLiked: false,
+      viewerFollowing: false,
+      viewerReposted: true,
+    );
+  }
+
+  @override
+  Future<DiscoverShareState> sharePost(String postId) async {
+    return DiscoverShareState(id: postId, shareCount: 1, alreadyShared: false);
+  }
+
+  @override
+  Future<void> deletePost(String postId) async {
+    deleteCalls.add(postId);
+  }
+
+  @override
+  Future<DiscoverCommentsPage> fetchComments({
+    required String postId,
+    String? cursor,
+    int limit = 20,
+    DiscoverCommentSort sort = DiscoverCommentSort.top,
+    int replyPreview = 2,
+  }) async {
+    commentListCalls.add(postId);
+    return const DiscoverCommentsPage(
+      items: [
+        DiscoverComment(
+          id: 'comment-1',
+          postId: 'post-1',
+          rootId: 'comment-1',
+          depth: 0,
+          authorId: 'creator-2',
+          authorName: 'Ravina Kamboj',
+          authorHandle: '@ravina',
+          authorRoleLabel: 'Creator',
+          body: 'Loved the hook here.',
+          isEdited: false,
+          isDeleted: false,
+          likeCount: 2,
+          replyCount: 1,
+          viewerHasLiked: false,
+          createdAtLabel: 'Just now',
+          replies: [
+            DiscoverComment(
+              id: 'reply-1',
+              postId: 'post-1',
+              parentId: 'comment-1',
+              rootId: 'comment-1',
+              depth: 1,
+              authorId: 'user-1',
+              authorName: 'API Creator',
+              authorHandle: '@api_creator',
+              authorRoleLabel: 'Creator',
+              body: 'What was the brief?',
+              isEdited: false,
+              isDeleted: false,
+              likeCount: 0,
+              replyCount: 0,
+              viewerHasLiked: false,
+              createdAtLabel: 'Just now',
+              replies: [],
+            ),
+          ],
+        ),
+      ],
+      nextCursor: null,
+      hasMore: false,
+      sort: DiscoverCommentSort.top,
+    );
+  }
+
+  @override
+  Future<DiscoverCommentRepliesPage> fetchCommentReplies({
+    required String parentId,
+    String? cursor,
+    int limit = 10,
+  }) async {
+    return const DiscoverCommentRepliesPage(
+      items: [],
+      nextCursor: null,
+      hasMore: false,
+    );
+  }
+
+  @override
+  Future<DiscoverComment> createComment({
+    required String postId,
+    required String body,
+    String? parentId,
+  }) async {
+    createdComments.add(body);
+    return DiscoverComment(
+      id: 'comment-created-${createdComments.length}',
+      postId: postId,
+      parentId: parentId,
+      rootId: parentId ?? 'comment-created-${createdComments.length}',
+      depth: parentId == null ? 0 : 1,
+      authorId: 'user-1',
+      authorName: 'API Creator',
+      authorHandle: '@api_creator',
+      authorRoleLabel: 'Creator',
+      body: body,
+      isEdited: false,
+      isDeleted: false,
+      likeCount: 0,
+      replyCount: 0,
+      viewerHasLiked: false,
+      createdAtLabel: 'Just now',
+      replies: const [],
+    );
+  }
+
+  @override
+  Future<DiscoverCommentLikeState> toggleCommentLike(String commentId) async {
+    commentLikeCalls.add(commentId);
+    return DiscoverCommentLikeState(id: commentId, liked: true, likeCount: 3);
   }
 }
 
@@ -350,6 +741,7 @@ class _FakeProfileActivityRepository implements ProfileActivityRepository {
           ),
           viewerLiked: false,
           viewerFollowing: true,
+          viewerReposted: false,
         ),
       ],
       nextCursor: null,

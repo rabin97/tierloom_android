@@ -9,9 +9,50 @@ import '../utils/tiptap_renderer.dart';
 import 'discover_avatar.dart';
 
 class DiscoverPostCard extends StatefulWidget {
-  const DiscoverPostCard({super.key, required this.post});
+  const DiscoverPostCard({
+    super.key,
+    required this.post,
+    required this.isFollowing,
+    required this.isFollowPending,
+    required this.canFollow,
+    required this.onToggleFollow,
+    required this.isLiked,
+    required this.likeCount,
+    required this.isLikePending,
+    required this.onToggleLike,
+    required this.isReposted,
+    required this.repostCount,
+    required this.commentCount,
+    required this.isRepostPending,
+    required this.canRepost,
+    required this.canManage,
+    required this.isDeleting,
+    required this.onRepost,
+    required this.onOpenComments,
+    required this.onOpenPostOptions,
+    required this.onShare,
+  });
 
   final DiscoverPost post;
+  final bool isFollowing;
+  final bool isFollowPending;
+  final bool canFollow;
+  final VoidCallback onToggleFollow;
+  final bool isLiked;
+  final int likeCount;
+  final bool isLikePending;
+  final VoidCallback onToggleLike;
+  final bool isReposted;
+  final int repostCount;
+  final int commentCount;
+  final bool isRepostPending;
+  final bool canRepost;
+  final bool canManage;
+  final bool isDeleting;
+  final VoidCallback onRepost;
+  final VoidCallback onOpenComments;
+  final VoidCallback onOpenPostOptions;
+  final VoidCallback onShare;
 
   @override
   State<DiscoverPostCard> createState() => _DiscoverPostCardState();
@@ -19,14 +60,11 @@ class DiscoverPostCard extends StatefulWidget {
 
 class _DiscoverPostCardState extends State<DiscoverPostCard> {
   bool _bodyExpanded = false;
-  late bool _liked = widget.post.viewerLiked;
 
   @override
   Widget build(BuildContext context) {
     final colors = DiscoverColors.of(context);
     final post = widget.post;
-    final likes =
-        post.engagement.likes + (_liked && !post.viewerLiked ? 1 : 0);
 
     return DecoratedBox(
       decoration: BoxDecoration(color: colors.card),
@@ -35,7 +73,18 @@ class _DiscoverPostCardState extends State<DiscoverPostCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _PostHeader(post: post, colors: colors),
+            _PostHeader(
+              post: post,
+              colors: colors,
+              isFollowing: widget.isFollowing,
+              isFollowPending: widget.isFollowPending,
+              canFollow: widget.canFollow,
+              onToggleFollow: widget.onToggleFollow,
+              canManage: widget.canManage,
+              isDeleting: widget.isDeleting,
+              onOpenPostOptions: widget.onOpenPostOptions,
+              onShare: widget.onShare,
+            ),
             const SizedBox(height: 14),
             if (post.title.isNotEmpty) ...[
               Text(
@@ -63,8 +112,7 @@ class _DiscoverPostCardState extends State<DiscoverPostCard> {
                   padding: const EdgeInsets.only(top: 2),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   foregroundColor: colors.textMuted,
-                  textStyle:
-                      AppTextStyles.bodyLarge.copyWith(letterSpacing: 0),
+                  textStyle: AppTextStyles.bodyLarge.copyWith(letterSpacing: 0),
                 ),
                 child: const Text('...more'),
               ),
@@ -90,16 +138,33 @@ class _DiscoverPostCardState extends State<DiscoverPostCard> {
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  formatCount(likes),
+                  formatCount(widget.likeCount),
                   style: AppTextStyles.bodySmall.copyWith(
                     color: colors.textMuted,
                     letterSpacing: 0,
                   ),
                 ),
                 const Spacer(),
-                if (post.engagement.comments > 0)
+                if (widget.repostCount > 0) ...[
                   Text(
-                    '${formatCount(post.engagement.comments)} comments',
+                    '${formatCount(widget.repostCount)} reposts',
+                    style: AppTextStyles.bodySmall.copyWith(
+                      color: colors.textMuted,
+                      letterSpacing: 0,
+                    ),
+                  ),
+                  if (widget.commentCount > 0)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 7),
+                      child: Text(
+                        '•',
+                        style: TextStyle(color: colors.textMuted),
+                      ),
+                    ),
+                ],
+                if (widget.commentCount > 0)
+                  Text(
+                    '${formatCount(widget.commentCount)} comments',
                     style: AppTextStyles.bodySmall.copyWith(
                       color: colors.textMuted,
                       letterSpacing: 0,
@@ -115,30 +180,33 @@ class _DiscoverPostCardState extends State<DiscoverPostCard> {
                 children: [
                   _PostAction(
                     label: 'Like',
-                    icon: _liked
+                    icon: widget.isLiked
                         ? Icons.thumb_up_alt_rounded
                         : Icons.thumb_up_alt_outlined,
-                    active: _liked,
+                    active: widget.isLiked,
+                    disabled: widget.isLikePending,
                     colors: colors,
-                    onTap: () => setState(() => _liked = !_liked),
+                    onTap: widget.onToggleLike,
                   ),
                   _PostAction(
                     label: 'Comment',
                     icon: Icons.mode_comment_outlined,
                     colors: colors,
-                    onTap: () {},
+                    onTap: widget.onOpenComments,
                   ),
                   _PostAction(
                     label: 'Repost',
                     icon: Icons.repeat_rounded,
+                    active: widget.isReposted,
+                    disabled: widget.isRepostPending || !widget.canRepost,
                     colors: colors,
-                    onTap: () {},
+                    onTap: widget.onRepost,
                   ),
                   _PostAction(
                     label: 'Share',
                     icon: Icons.send_outlined,
                     colors: colors,
-                    onTap: () {},
+                    onTap: widget.onShare,
                   ),
                 ],
               ),
@@ -155,10 +223,29 @@ class _DiscoverPostCardState extends State<DiscoverPostCard> {
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _PostHeader extends StatelessWidget {
-  const _PostHeader({required this.post, required this.colors});
+  const _PostHeader({
+    required this.post,
+    required this.colors,
+    required this.isFollowing,
+    required this.isFollowPending,
+    required this.canFollow,
+    required this.onToggleFollow,
+    required this.canManage,
+    required this.isDeleting,
+    required this.onOpenPostOptions,
+    required this.onShare,
+  });
 
   final DiscoverPost post;
   final DiscoverColors colors;
+  final bool isFollowing;
+  final bool isFollowPending;
+  final bool canFollow;
+  final VoidCallback onToggleFollow;
+  final bool canManage;
+  final bool isDeleting;
+  final VoidCallback onOpenPostOptions;
+  final VoidCallback onShare;
 
   @override
   Widget build(BuildContext context) {
@@ -229,25 +316,43 @@ class _PostHeader extends StatelessWidget {
             ],
           ),
         ),
-        if (!post.viewerFollowing)
+        if (canFollow && !isFollowing)
           TextButton.icon(
-            onPressed: () {},
-            icon: const Icon(Icons.add_rounded, size: 20),
+            onPressed: isFollowPending ? null : onToggleFollow,
+            icon: isFollowPending
+                ? SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: colors.accent,
+                    ),
+                  )
+                : const Icon(Icons.add_rounded, size: 20),
             label: const Text('Follow'),
             style: TextButton.styleFrom(
               foregroundColor: AppColors.secondary,
               padding: const EdgeInsets.symmetric(horizontal: 8),
-              textStyle:
-                  AppTextStyles.titleMedium.copyWith(letterSpacing: 0),
+              textStyle: AppTextStyles.titleMedium.copyWith(letterSpacing: 0),
             ),
           ),
         IconButton(
-          onPressed: () {},
-          tooltip: 'Post options',
-          icon: Icon(
-            Icons.more_horiz_rounded,
-            color: colors.textSecondary,
-          ),
+          onPressed: isDeleting
+              ? null
+              : canManage
+              ? onOpenPostOptions
+              : onShare,
+          tooltip: canManage ? 'Post options' : 'Share post',
+          icon: isDeleting
+              ? SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: colors.accent,
+                  ),
+                )
+              : Icon(Icons.more_horiz_rounded, color: colors.textSecondary),
         ),
       ],
     );
@@ -400,9 +505,7 @@ class _PostMedia extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      post.mediaMeta.isEmpty
-                          ? 'PDF document'
-                          : post.mediaMeta,
+                      post.mediaMeta.isEmpty ? 'PDF document' : post.mediaMeta,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyles.bodySmall.copyWith(
@@ -446,8 +549,7 @@ class _MediaFrame extends StatelessWidget {
           borderRadius: BorderRadius.circular(16),
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color:
-                  darkCanvas ? const Color(0xFF020617) : colors.mediaFill,
+              color: darkCanvas ? const Color(0xFF020617) : colors.mediaFill,
               border: Border.all(color: colors.border),
             ),
             child: AspectRatio(aspectRatio: aspectRatio, child: child),
@@ -519,6 +621,7 @@ class _PostAction extends StatelessWidget {
     required this.colors,
     required this.onTap,
     this.active = false,
+    this.disabled = false,
   });
 
   final String label;
@@ -526,15 +629,20 @@ class _PostAction extends StatelessWidget {
   final DiscoverColors colors;
   final VoidCallback onTap;
   final bool active;
+  final bool disabled;
 
   @override
   Widget build(BuildContext context) {
-    final foreground = active ? colors.accent : colors.textSecondary;
+    final foreground = disabled
+        ? colors.textMuted.withValues(alpha: 0.56)
+        : active
+        ? colors.accent
+        : colors.textSecondary;
 
     return Expanded(
       child: InkWell(
         borderRadius: BorderRadius.circular(8),
-        onTap: onTap,
+        onTap: disabled ? null : onTap,
         child: Center(
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,

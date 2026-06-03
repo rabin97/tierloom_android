@@ -36,6 +36,8 @@ class DiscoverFeedPage {
 class DiscoverPost {
   const DiscoverPost({
     required this.id,
+    this.actorId,
+    this.originalPostId,
     required this.role,
     required this.actorName,
     required this.actorHandle,
@@ -53,12 +55,15 @@ class DiscoverPost {
     required this.engagement,
     required this.viewerLiked,
     required this.viewerFollowing,
+    required this.viewerReposted,
     this.actorAvatarUrl,
     this.mediaUrl,
     this.previewImageUrl,
   });
 
   final String id;
+  final String? actorId;
+  final String? originalPostId;
   final String role;
   final String actorName;
   final String actorHandle;
@@ -79,8 +84,10 @@ class DiscoverPost {
   final DiscoverEngagement engagement;
   final bool viewerLiked;
   final bool viewerFollowing;
+  final bool viewerReposted;
 
   bool get shouldClampBody => _plainTextFromTiptap(bodyJson, body).length > 90;
+  String get repostTargetId => originalPostId ?? id;
 
   static DiscoverPost? fromJson(Object? input, int index) {
     final json = _record(input);
@@ -88,6 +95,8 @@ class DiscoverPost {
 
     final author = _record(json['author']);
     final media = _record(json['media']);
+    final repost = _record(json['repost']);
+    final repostOriginal = _record(repost?['original']);
     final role = _role(
       json['role'] ?? json['authorRole'] ?? json['systemRole'],
     );
@@ -112,6 +121,16 @@ class DiscoverPost {
 
     return DiscoverPost(
       id: _string(json['id']) ?? 'server-post-${index + 1}',
+      originalPostId:
+          _string(json['originalPostId']) ??
+          _string(json['sourcePostId']) ??
+          _string(repostOriginal?['id']),
+      actorId:
+          _string(json['actorId']) ??
+          _string(json['authorId']) ??
+          _string(json['userId']) ??
+          _string(author?['id']) ??
+          _string(author?['userId']),
       role: role,
       actorName:
           _string(json['actorName']) ??
@@ -188,6 +207,266 @@ class DiscoverPost {
       engagement: DiscoverEngagement.fromJson(json),
       viewerLiked: _viewerBool(json, 'liked', 'viewerHasLiked'),
       viewerFollowing: _viewerBool(json, 'following', 'viewerIsFollowing'),
+      viewerReposted: _viewerBool(json, 'reposted', 'viewerHasReposted'),
+    );
+  }
+}
+
+class DiscoverToggleEngagementState {
+  const DiscoverToggleEngagementState({
+    required this.active,
+    required this.count,
+  });
+
+  final bool active;
+  final int count;
+
+  factory DiscoverToggleEngagementState.fromJson(Map<String, dynamic> json) {
+    final payload = _record(json['data']) ?? json;
+    return DiscoverToggleEngagementState(
+      active: _bool(payload['active']) ?? false,
+      count: _count(payload['count'], null),
+    );
+  }
+}
+
+class DiscoverFollowState {
+  const DiscoverFollowState({required this.isFollowing});
+
+  final bool isFollowing;
+
+  factory DiscoverFollowState.fromJson(Map<String, dynamic> json) {
+    final payload = _record(json['data']) ?? json;
+    return DiscoverFollowState(
+      isFollowing:
+          _bool(payload['isFollowing']) ?? _bool(payload['following']) ?? false,
+    );
+  }
+}
+
+class DiscoverShareState {
+  const DiscoverShareState({
+    required this.id,
+    required this.shareCount,
+    required this.alreadyShared,
+  });
+
+  final String id;
+  final int shareCount;
+  final bool alreadyShared;
+
+  factory DiscoverShareState.fromJson(Map<String, dynamic> json) {
+    final payload = _record(json['data']) ?? json;
+    return DiscoverShareState(
+      id: _string(payload['id']) ?? '',
+      shareCount: _count(payload['shareCount'], payload['shares']),
+      alreadyShared: _bool(payload['alreadyShared']) ?? false,
+    );
+  }
+}
+
+enum DiscoverCommentSort {
+  top('top', 'Top'),
+  newest('new', 'Newest'),
+  oldest('old', 'Oldest');
+
+  const DiscoverCommentSort(this.apiValue, this.label);
+
+  final String apiValue;
+  final String label;
+}
+
+class DiscoverCommentsPage {
+  const DiscoverCommentsPage({
+    required this.items,
+    required this.nextCursor,
+    required this.hasMore,
+    required this.sort,
+  });
+
+  final List<DiscoverComment> items;
+  final String? nextCursor;
+  final bool hasMore;
+  final DiscoverCommentSort sort;
+
+  factory DiscoverCommentsPage.fromJson(Map<String, dynamic> json) {
+    final payload = _record(json['data']) ?? json;
+    final rawItems = _list(payload['items']) ?? const [];
+    final sort = _commentSort(_string(payload['sort']));
+
+    return DiscoverCommentsPage(
+      items: rawItems
+          .map(DiscoverComment.fromJson)
+          .whereType<DiscoverComment>()
+          .toList(),
+      nextCursor: _string(payload['nextCursor']),
+      hasMore:
+          _bool(payload['hasMore']) ?? (_string(payload['nextCursor']) != null),
+      sort: sort,
+    );
+  }
+}
+
+class DiscoverCommentRepliesPage {
+  const DiscoverCommentRepliesPage({
+    required this.items,
+    required this.nextCursor,
+    required this.hasMore,
+  });
+
+  final List<DiscoverComment> items;
+  final String? nextCursor;
+  final bool hasMore;
+
+  factory DiscoverCommentRepliesPage.fromJson(Map<String, dynamic> json) {
+    final payload = _record(json['data']) ?? json;
+    final rawItems = _list(payload['items']) ?? const [];
+
+    return DiscoverCommentRepliesPage(
+      items: rawItems
+          .map(DiscoverComment.fromJson)
+          .whereType<DiscoverComment>()
+          .toList(),
+      nextCursor: _string(payload['nextCursor']),
+      hasMore:
+          _bool(payload['hasMore']) ?? (_string(payload['nextCursor']) != null),
+    );
+  }
+}
+
+class DiscoverComment {
+  const DiscoverComment({
+    required this.id,
+    required this.postId,
+    required this.rootId,
+    required this.depth,
+    required this.authorId,
+    required this.authorName,
+    required this.authorHandle,
+    required this.authorRoleLabel,
+    required this.body,
+    required this.isEdited,
+    required this.isDeleted,
+    required this.likeCount,
+    required this.replyCount,
+    required this.viewerHasLiked,
+    required this.createdAtLabel,
+    required this.replies,
+    this.parentId,
+    this.authorAvatarUrl,
+  });
+
+  final String id;
+  final String postId;
+  final String? parentId;
+  final String rootId;
+  final int depth;
+  final String authorId;
+  final String authorName;
+  final String authorHandle;
+  final String? authorAvatarUrl;
+  final String authorRoleLabel;
+  final String body;
+  final bool isEdited;
+  final bool isDeleted;
+  final int likeCount;
+  final int replyCount;
+  final bool viewerHasLiked;
+  final String createdAtLabel;
+  final List<DiscoverComment> replies;
+
+  static DiscoverComment? fromJson(Object? input) {
+    final json = _record(input);
+    if (json == null) return null;
+    final rawReplies = _list(json['replies']) ?? const [];
+
+    return DiscoverComment(
+      id: _string(json['id']) ?? '',
+      postId: _string(json['postId']) ?? '',
+      parentId: _string(json['parentId']),
+      rootId: _string(json['rootId']) ?? _string(json['id']) ?? '',
+      depth: _count(json['depth'], null),
+      authorId: _string(json['authorId']) ?? '',
+      authorName: _string(json['authorName']) ?? 'Tierloom member',
+      authorHandle: _string(json['authorHandle']) ?? '',
+      authorAvatarUrl: _displayUrl([json['authorAvatarUrl']]),
+      authorRoleLabel: _string(json['authorRoleLabel']) ?? '',
+      body: _string(json['body']) ?? '',
+      isEdited: _bool(json['isEdited']) ?? false,
+      isDeleted: _bool(json['isDeleted']) ?? false,
+      likeCount: _count(json['likeCount'], null),
+      replyCount: _count(json['replyCount'], null),
+      viewerHasLiked: _bool(json['viewerHasLiked']) ?? false,
+      createdAtLabel: _timestampLabel(_string(json['createdAt'])),
+      replies: rawReplies
+          .map(DiscoverComment.fromJson)
+          .whereType<DiscoverComment>()
+          .toList(),
+    );
+  }
+
+  DiscoverComment copyWith({
+    String? id,
+    String? postId,
+    Object? parentId = _sentinel,
+    String? rootId,
+    int? depth,
+    String? authorId,
+    String? authorName,
+    String? authorHandle,
+    Object? authorAvatarUrl = _sentinel,
+    String? authorRoleLabel,
+    String? body,
+    bool? isEdited,
+    bool? isDeleted,
+    int? likeCount,
+    int? replyCount,
+    bool? viewerHasLiked,
+    String? createdAtLabel,
+    List<DiscoverComment>? replies,
+  }) {
+    return DiscoverComment(
+      id: id ?? this.id,
+      postId: postId ?? this.postId,
+      parentId: parentId == _sentinel ? this.parentId : parentId as String?,
+      rootId: rootId ?? this.rootId,
+      depth: depth ?? this.depth,
+      authorId: authorId ?? this.authorId,
+      authorName: authorName ?? this.authorName,
+      authorHandle: authorHandle ?? this.authorHandle,
+      authorAvatarUrl: authorAvatarUrl == _sentinel
+          ? this.authorAvatarUrl
+          : authorAvatarUrl as String?,
+      authorRoleLabel: authorRoleLabel ?? this.authorRoleLabel,
+      body: body ?? this.body,
+      isEdited: isEdited ?? this.isEdited,
+      isDeleted: isDeleted ?? this.isDeleted,
+      likeCount: likeCount ?? this.likeCount,
+      replyCount: replyCount ?? this.replyCount,
+      viewerHasLiked: viewerHasLiked ?? this.viewerHasLiked,
+      createdAtLabel: createdAtLabel ?? this.createdAtLabel,
+      replies: replies ?? this.replies,
+    );
+  }
+}
+
+class DiscoverCommentLikeState {
+  const DiscoverCommentLikeState({
+    required this.id,
+    required this.liked,
+    required this.likeCount,
+  });
+
+  final String id;
+  final bool liked;
+  final int likeCount;
+
+  factory DiscoverCommentLikeState.fromJson(Map<String, dynamic> json) {
+    final payload = _record(json['data']) ?? json;
+    return DiscoverCommentLikeState(
+      id: _string(payload['id']) ?? '',
+      liked: _bool(payload['liked']) ?? false,
+      likeCount: _count(payload['likeCount'], null),
     );
   }
 }
@@ -235,6 +514,8 @@ enum DiscoverTone { cyan, amber, emerald, violet, rose }
 
 enum DiscoverMediaKind { video, document, announcement, research, photo, text }
 
+const Object _sentinel = Object();
+
 Map<String, Object?>? _record(Object? value) {
   if (value is Map<String, Object?>) return value;
   if (value is Map) {
@@ -259,6 +540,13 @@ bool? _bool(Object? value) {
     if (normalized == 'false') return false;
   }
   return null;
+}
+
+DiscoverCommentSort _commentSort(String? value) {
+  for (final sort in DiscoverCommentSort.values) {
+    if (sort.apiValue == value) return sort;
+  }
+  return DiscoverCommentSort.newest;
 }
 
 int _count(Object? first, Object? second, [Object? third]) {
