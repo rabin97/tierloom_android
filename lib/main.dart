@@ -16,6 +16,7 @@ import 'features/discover/utils/discover_colors.dart';
 import 'features/discover/utils/discover_share_links.dart';
 import 'features/discover/discover_screen.dart';
 import 'features/discover/widgets/discover_header.dart';
+import 'features/messaging/messaging_screen.dart';
 import 'features/notifications/notifications_screen.dart';
 import 'features/profile/profile_screen.dart';
 
@@ -140,9 +141,9 @@ class _TierloomShellState extends State<TierloomShell> {
       label: 'Campaigns',
     ),
     NavigationDestination(
-      icon: Icon(Icons.add_box_outlined),
-      selectedIcon: Icon(Icons.add_box),
-      label: 'Post',
+      icon: Icon(Icons.chat_bubble_outline_rounded),
+      selectedIcon: Icon(Icons.chat_bubble_rounded),
+      label: 'Inbox',
     ),
     NavigationDestination(
       icon: Icon(Icons.notifications_none_rounded),
@@ -226,7 +227,7 @@ class _TierloomShellState extends State<TierloomShell> {
       case 1:
         return const CampaignsScreen();
       case 2:
-        return const _PostNewContentPage();
+        return const InboxScreen();
       case 3:
         return const NotificationsScreen();
       case 4:

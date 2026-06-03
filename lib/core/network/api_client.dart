@@ -18,9 +18,12 @@ class ApiClient {
   Future<Map<String, dynamic>> postJson(
     String path, {
     required Map<String, dynamic> body,
+    Map<String, String?> queryParameters = const {},
     String? bearerToken,
   }) async {
-    final request = await _httpClient.postUrl(_resolve(path));
+    final request = await _httpClient.postUrl(
+      _resolve(path, queryParameters: queryParameters),
+    );
     request.headers.contentType = ContentType.json;
     request.headers.set(HttpHeaders.acceptHeader, ContentType.json.mimeType);
     request.headers.set(HttpHeaders.userAgentHeader, 'TierloomAndroid/1.0');
@@ -75,6 +78,26 @@ class ApiClient {
     return _readJsonResponse(request);
   }
 
+  Future<Object?> getJsonValue(
+    String path, {
+    Map<String, String?> queryParameters = const {},
+    String? bearerToken,
+  }) async {
+    final request = await _httpClient.getUrl(
+      _resolve(path, queryParameters: queryParameters),
+    );
+    request.headers.set(HttpHeaders.acceptHeader, ContentType.json.mimeType);
+    request.headers.set(HttpHeaders.userAgentHeader, 'TierloomAndroid/1.0');
+    if (bearerToken != null && bearerToken.isNotEmpty) {
+      request.headers.set(
+        HttpHeaders.authorizationHeader,
+        'Bearer $bearerToken',
+      );
+    }
+
+    return _readJsonValueResponse(request);
+  }
+
   Future<Map<String, dynamic>> deleteJson(
     String path, {
     String? bearerToken,
@@ -95,6 +118,14 @@ class ApiClient {
   Future<Map<String, dynamic>> _readJsonResponse(
     HttpClientRequest request,
   ) async {
+    final decoded = await _readJsonValueResponse(request);
+
+    if (decoded == null) return <String, dynamic>{};
+    if (decoded is Map<String, dynamic>) return decoded;
+    throw const ApiException('The server returned an unexpected response.');
+  }
+
+  Future<Object?> _readJsonValueResponse(HttpClientRequest request) async {
     final response = await request.close().timeout(const Duration(seconds: 30));
     final rawBody = await response.transform(utf8.decoder).join();
 
@@ -117,8 +148,7 @@ class ApiClient {
       );
     }
 
-    if (decoded is Map<String, dynamic>) return decoded;
-    throw const ApiException('The server returned an unexpected response.');
+    return decoded;
   }
 
   Uri _resolve(String path, {Map<String, String?> queryParameters = const {}}) {

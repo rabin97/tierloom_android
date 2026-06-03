@@ -107,6 +107,7 @@ void main() {
 
       expect(repository.followCalls, ['creator-2']);
       expect(find.text('Follow'), findsNothing);
+      expect(find.text('Following now'), findsOneWidget);
     } finally {
       authSessionStore.clear();
     }

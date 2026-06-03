@@ -154,6 +154,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       _followOverrides[key] = next;
       _pendingFollowKeys.add(key);
     });
+    if (next) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Following now')));
+    }
 
     try {
       final result = next
