@@ -131,6 +131,7 @@ class _TierloomShellState extends State<TierloomShell> {
   int _selectedIndex = 0;
   _ProfileMenuDestination? _menuDestination;
   String? _discoverPostId;
+  bool _isDiscoverChromeVisible = true;
 
   @override
   void initState() {
@@ -172,13 +173,26 @@ class _TierloomShellState extends State<TierloomShell> {
         onSignOut: _handleSignOut,
       ),
       body: _body,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex,
-        onDestinationSelected: _handleBottomDestinationSelected,
-        destinations: _destinations,
+      bottomNavigationBar: ClipRect(
+        child: AnimatedAlign(
+          alignment: Alignment.topCenter,
+          heightFactor: _shouldShowBottomNavigation ? 1 : 0,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          child: NavigationBar(
+            selectedIndex: _selectedIndex,
+            onDestinationSelected: _handleBottomDestinationSelected,
+            destinations: _destinations,
+          ),
+        ),
       ),
     );
   }
+
+  bool get _shouldShowBottomNavigation =>
+      _selectedIndex != 0 ||
+      _menuDestination != null ||
+      _isDiscoverChromeVisible;
 
   _ProfileMenuDestination get _activeProfileDestination {
     if (_menuDestination != null) {
@@ -191,13 +205,17 @@ class _TierloomShellState extends State<TierloomShell> {
     setState(() {
       _selectedIndex = index;
       _menuDestination = null;
+      _isDiscoverChromeVisible = true;
       if (index == 0) _discoverPostId = null;
     });
   }
 
   void _handleProfileMenuSelection(_ProfileMenuDestination destination) {
     Navigator.of(context).pop();
-    setState(() => _menuDestination = destination);
+    setState(() {
+      _menuDestination = destination;
+      _isDiscoverChromeVisible = true;
+    });
   }
 
   void _handleSignOut() {
@@ -212,7 +230,10 @@ class _TierloomShellState extends State<TierloomShell> {
   Widget _pageForIndex(int index) {
     switch (index) {
       case 0:
-        return DiscoverScreen(singlePostId: _discoverPostId);
+        return DiscoverScreen(
+          singlePostId: _discoverPostId,
+          onChromeVisibilityChanged: _handleDiscoverChromeVisibilityChanged,
+        );
       case 1:
         return const CampaignsScreen();
       case 2:
@@ -220,7 +241,15 @@ class _TierloomShellState extends State<TierloomShell> {
       case 3:
         return const NotificationsScreen();
     }
-    return DiscoverScreen(singlePostId: _discoverPostId);
+    return DiscoverScreen(
+      singlePostId: _discoverPostId,
+      onChromeVisibilityChanged: _handleDiscoverChromeVisibilityChanged,
+    );
+  }
+
+  void _handleDiscoverChromeVisibilityChanged(bool visible) {
+    if (_isDiscoverChromeVisible == visible) return;
+    setState(() => _isDiscoverChromeVisible = visible);
   }
 
   Widget get _body {

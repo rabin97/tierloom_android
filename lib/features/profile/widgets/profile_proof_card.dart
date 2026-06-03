@@ -12,10 +12,12 @@ class ProfileProofCard extends StatefulWidget {
     super.key,
     required this.proofFuture,
     required this.onSave,
+    this.isOwner = true,
   });
 
   final Future<List<CreatorWorkHighlight>> proofFuture;
   final Future<void> Function(List<CreatorWorkHighlight> items) onSave;
+  final bool isOwner;
 
   @override
   State<ProfileProofCard> createState() => _ProfileProofCardState();
@@ -44,15 +46,16 @@ class _ProfileProofCardState extends State<ProfileProofCard> {
                           'Curated proof cases from past campaigns — the brand, the outcome, and why the work mattered.\nAdd your strongest collaborations here to show buyers what you actually deliver.',
                     ),
                   ),
-                  GestureDetector(
-                    onTap: _isSaving ? null : () => _openAddEditor(items),
-                    child: ProfileDarkButton(
-                      icon: _isSaving
-                          ? Icons.hourglass_empty_rounded
-                          : Icons.add_rounded,
-                      label: _isSaving ? 'Saving' : 'Add proof',
+                  if (widget.isOwner)
+                    GestureDetector(
+                      onTap: _isSaving ? null : () => _openAddEditor(items),
+                      child: ProfileDarkButton(
+                        icon: _isSaving
+                            ? Icons.hourglass_empty_rounded
+                            : Icons.add_rounded,
+                        label: _isSaving ? 'Saving' : 'Add proof',
+                      ),
                     ),
-                  ),
                 ],
               ),
               const SizedBox(height: 26),
@@ -65,19 +68,28 @@ class _ProfileProofCardState extends State<ProfileProofCard> {
                   body: 'Try again in a moment.',
                 )
               else if (items.isEmpty)
-                GestureDetector(
-                  onTap: _isSaving ? null : () => _openAddEditor(items),
-                  child: const ProfileDashedEmptyBox(
-                    icon: Icons.check_circle_outline,
-                    title: 'No proof cases yet',
-                    body:
-                        'Add your best campaign outcomes to show brands what you can deliver.',
-                    action: '+ Add your first proof case',
-                  ),
-                )
+                widget.isOwner
+                    ? GestureDetector(
+                        onTap: _isSaving ? null : () => _openAddEditor(items),
+                        child: const ProfileDashedEmptyBox(
+                          icon: Icons.check_circle_outline,
+                          title: 'No proof cases yet',
+                          body:
+                              'Add your best campaign outcomes to show brands what you can deliver.',
+                          action: '+ Add your first proof case',
+                        ),
+                      )
+                    : const ProfileDashedEmptyBox(
+                        icon: Icons.check_circle_outline,
+                        title: 'No proof cases yet',
+                        body:
+                            'Campaign outcomes and public work highlights will appear here.',
+                        action: 'No public proof yet',
+                      )
               else
                 _ProofGrid(
                   items: items,
+                  isOwner: widget.isOwner,
                   onEdit: (item) => _openEditEditor(items, item),
                   onDelete: (item) => _deleteProof(items, item),
                 ),
@@ -89,6 +101,7 @@ class _ProfileProofCardState extends State<ProfileProofCard> {
   }
 
   Future<void> _openAddEditor(List<CreatorWorkHighlight> items) async {
+    if (!widget.isOwner) return;
     final proof = await showModalBottomSheet<CreatorWorkHighlight>(
       context: context,
       isScrollControlled: true,
@@ -113,6 +126,7 @@ class _ProfileProofCardState extends State<ProfileProofCard> {
     List<CreatorWorkHighlight> items,
     CreatorWorkHighlight target,
   ) async {
+    if (!widget.isOwner) return;
     final proof = await showModalBottomSheet<CreatorWorkHighlight>(
       context: context,
       isScrollControlled: true,
@@ -139,6 +153,7 @@ class _ProfileProofCardState extends State<ProfileProofCard> {
     List<CreatorWorkHighlight> items,
     CreatorWorkHighlight target,
   ) async {
+    if (!widget.isOwner) return;
     setState(() => _isSaving = true);
     try {
       await widget.onSave(
@@ -180,11 +195,13 @@ class _ProofLoading extends StatelessWidget {
 class _ProofGrid extends StatelessWidget {
   const _ProofGrid({
     required this.items,
+    required this.isOwner,
     required this.onEdit,
     required this.onDelete,
   });
 
   final List<CreatorWorkHighlight> items;
+  final bool isOwner;
   final ValueChanged<CreatorWorkHighlight> onEdit;
   final ValueChanged<CreatorWorkHighlight> onDelete;
 
@@ -204,6 +221,7 @@ class _ProofGrid extends StatelessWidget {
                   width: cardWidth,
                   child: _ProofCaseCard(
                     item: item,
+                    isOwner: isOwner,
                     onEdit: () => onEdit(item),
                     onDelete: () => onDelete(item),
                   ),
@@ -221,11 +239,13 @@ class _ProofGrid extends StatelessWidget {
 class _ProofCaseCard extends StatelessWidget {
   const _ProofCaseCard({
     required this.item,
+    required this.isOwner,
     required this.onEdit,
     required this.onDelete,
   });
 
   final CreatorWorkHighlight item;
+  final bool isOwner;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
@@ -331,26 +351,27 @@ class _ProofCaseCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                Positioned(
-                  right: 10,
-                  top: 10,
-                  child: Row(
-                    children: [
-                      _ProofIconButton(
-                        icon: Icons.edit_outlined,
-                        tooltip: 'Edit proof',
-                        onTap: onEdit,
-                      ),
-                      const SizedBox(width: 8),
-                      _ProofIconButton(
-                        icon: Icons.delete_outline_rounded,
-                        tooltip: 'Delete proof',
-                        onTap: onDelete,
-                        isDanger: true,
-                      ),
-                    ],
+                if (isOwner)
+                  Positioned(
+                    right: 10,
+                    top: 10,
+                    child: Row(
+                      children: [
+                        _ProofIconButton(
+                          icon: Icons.edit_outlined,
+                          tooltip: 'Edit proof',
+                          onTap: onEdit,
+                        ),
+                        const SizedBox(width: 8),
+                        _ProofIconButton(
+                          icon: Icons.delete_outline_rounded,
+                          tooltip: 'Delete proof',
+                          onTap: onDelete,
+                          isDanger: true,
+                        ),
+                      ],
+                    ),
                   ),
-                ),
               ],
             ),
           ),
@@ -513,9 +534,7 @@ class _ProofIconButton extends StatelessWidget {
           ),
           child: Icon(
             icon,
-            color: isDanger
-                ? const Color(0xFFE11D48)
-                : const Color(0xFF334155),
+            color: isDanger ? const Color(0xFFE11D48) : const Color(0xFF334155),
             size: 17,
           ),
         ),
@@ -641,8 +660,9 @@ class _ProofEditorSheetState extends State<_ProofEditorSheet> {
                     label: 'Tags',
                     initialValue: _draft.tags.join(', '),
                     onChanged: (value) => setState(
-                      () =>
-                          _draft = _draft.copyWith(tags: profileSplitTags(value)),
+                      () => _draft = _draft.copyWith(
+                        tags: profileSplitTags(value),
+                      ),
                     ),
                   ),
                   if (_error != null) ...[

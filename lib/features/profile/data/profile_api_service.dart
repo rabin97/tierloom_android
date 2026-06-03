@@ -9,6 +9,13 @@ import 'profile_models.dart';
 
 abstract class ProfileRepository {
   Future<CreatorProfileDetails> fetchCurrentCreatorProfile();
+
+  Future<CreatorProfileDetails> fetchPublicProfile({
+    String? username,
+    String? profileId,
+    String? profileType,
+  });
+
   void close();
 }
 
@@ -26,6 +33,46 @@ class ProfileApiService implements ProfileRepository {
       () => _client.getJson('influencer/me', bearerToken: _accessToken),
     );
     return CreatorProfileDetails.fromJson(response);
+  }
+
+  @override
+  Future<CreatorProfileDetails> fetchPublicProfile({
+    String? username,
+    String? profileId,
+    String? profileType,
+  }) async {
+    final handle = _profileLookupKey(username, profileId);
+    if (handle == null) {
+      throw const ApiException('Profile not found.');
+    }
+
+    try {
+      final response = await _authorizedRequest(
+        () => _client.getJson(
+          'profiles/${Uri.encodeComponent(handle)}',
+          bearerToken: authSessionStore.accessToken,
+        ),
+      );
+      return CreatorProfileDetails.fromJson(response);
+    } on ApiException catch (error) {
+      final isCreator = profileType?.trim().toUpperCase() != 'BRAND';
+      final creatorHandle = _cleanProfileHandle(username);
+      if (isCreator && creatorHandle != null) {
+        final response = await _authorizedRequest(
+          () => _client.getJson(
+            'influencer/public/${Uri.encodeComponent(creatorHandle)}',
+            bearerToken: authSessionStore.accessToken,
+          ),
+        );
+        return CreatorProfileDetails.fromJson(response);
+      }
+      throw ApiException(
+        error.statusCode == 404
+            ? 'Profile not found.'
+            : 'The public profile could not be loaded.',
+        statusCode: error.statusCode,
+      );
+    }
   }
 
   String get _accessToken {
@@ -53,6 +100,14 @@ class ProfileApiService implements ProfileRepository {
       );
     }
   }
+}
+
+String? _profileLookupKey(String? username, String? profileId) =>
+    _cleanProfileHandle(username) ?? _cleanProfileHandle(profileId);
+
+String? _cleanProfileHandle(String? value) {
+  final cleaned = value?.trim().replaceFirst(RegExp(r'^@'), '');
+  return cleaned == null || cleaned.isEmpty ? null : cleaned;
 }
 
 abstract class ProfileActivityRepository {

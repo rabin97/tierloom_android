@@ -7,10 +7,16 @@ import 'profile_shared_widgets.dart';
 // ── Hero card ─────────────────────────────────────────────────────────────────
 
 class ProfileHeroCard extends StatelessWidget {
-  const ProfileHeroCard({super.key, required this.data, this.isLoading = false});
+  const ProfileHeroCard({
+    super.key,
+    required this.data,
+    this.isLoading = false,
+    this.isOwner = true,
+  });
 
   final ProfileHeroData data;
   final bool isLoading;
+  final bool isOwner;
 
   @override
   Widget build(BuildContext context) {
@@ -41,14 +47,15 @@ class ProfileHeroCard extends StatelessWidget {
                         ),
                 ),
               ),
-              const Positioned(
-                right: 14,
-                top: 14,
-                child: ProfilePillButton(
-                  icon: Icons.image_outlined,
-                  label: 'Edit Cover',
+              if (isOwner)
+                const Positioned(
+                  right: 14,
+                  top: 14,
+                  child: ProfilePillButton(
+                    icon: Icons.image_outlined,
+                    label: 'Edit Cover',
+                  ),
                 ),
-              ),
               Positioned(
                 left: 32,
                 bottom: -56,
@@ -85,13 +92,15 @@ class ProfileHeroCard extends StatelessWidget {
               children: [
                 Expanded(child: ProfileHeroIdentityText(data: data)),
                 Column(
-                  children: const [
-                    ProfilePillButton(
+                  children: [
+                    const ProfilePillButton(
                       icon: Icons.ios_share_outlined,
                       label: 'Share',
                     ),
-                    SizedBox(height: 14),
-                    ProfileCircleIconButton(icon: Icons.edit_outlined),
+                    if (isOwner) ...[
+                      const SizedBox(height: 14),
+                      const ProfileCircleIconButton(icon: Icons.edit_outlined),
+                    ],
                   ],
                 ),
               ],
@@ -181,10 +190,7 @@ class ProfileHeroIdentityText extends StatelessWidget {
         ],
         if (data.bio.isNotEmpty) ...[
           const SizedBox(height: 20),
-          Text(
-            data.bio,
-            style: TextStyle(color: colors.muted, fontSize: 14.5),
-          ),
+          Text(data.bio, style: TextStyle(color: colors.muted, fontSize: 14.5)),
         ],
       ],
     );
@@ -234,7 +240,9 @@ class ProfileStatsStrip extends StatelessWidget {
                               width: 1,
                               height: 72,
                               color: colors.border,
-                              margin: const EdgeInsets.symmetric(horizontal: 26),
+                              margin: const EdgeInsets.symmetric(
+                                horizontal: 26,
+                              ),
                             ),
                         ],
                       ],
@@ -244,11 +252,7 @@ class ProfileStatsStrip extends StatelessWidget {
           const SizedBox(height: 16),
           Text(
             'Reach, engagement and campaign stats are pulled from connected social accounts and completed deals on Tierloom.',
-            style: TextStyle(
-              color: colors.faint,
-              fontSize: 12.5,
-              height: 1.45,
-            ),
+            style: TextStyle(color: colors.faint, fontSize: 12.5, height: 1.45),
           ),
         ],
       ),
@@ -320,10 +324,7 @@ class _StatTile extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
-        Text(
-          data.sub,
-          style: TextStyle(color: colors.muted, fontSize: 12.5),
-        ),
+        Text(data.sub, style: TextStyle(color: colors.muted, fontSize: 12.5)),
       ],
     );
   }
@@ -481,10 +482,7 @@ class _NanoTierPainter extends CustomPainter {
     )..layout();
     textPainter.paint(
       canvas,
-      Offset(
-        16 * sx - textPainter.width / 2,
-        16 * sy - textPainter.height / 2,
-      ),
+      Offset(16 * sx - textPainter.width / 2, 16 * sy - textPainter.height / 2),
     );
   }
 

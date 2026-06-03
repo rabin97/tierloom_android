@@ -12,10 +12,12 @@ class ProfileServicesCard extends StatefulWidget {
     super.key,
     required this.servicesFuture,
     required this.onSave,
+    this.isOwner = true,
   });
 
   final Future<List<CreatorServicePackage>> servicesFuture;
   final Future<void> Function(List<CreatorServicePackage> services) onSave;
+  final bool isOwner;
 
   @override
   State<ProfileServicesCard> createState() => _ProfileServicesCardState();
@@ -44,15 +46,16 @@ class _ProfileServicesCardState extends State<ProfileServicesCard> {
                           'Starting prices for the most-requested packages. Custom scopes welcome.',
                     ),
                   ),
-                  GestureDetector(
-                    onTap: _isSaving ? null : () => _openAddEditor(services),
-                    child: ProfileDarkButton(
-                      icon: _isSaving
-                          ? Icons.hourglass_empty_rounded
-                          : Icons.add_rounded,
-                      label: _isSaving ? 'Saving' : 'Add',
+                  if (widget.isOwner)
+                    GestureDetector(
+                      onTap: _isSaving ? null : () => _openAddEditor(services),
+                      child: ProfileDarkButton(
+                        icon: _isSaving
+                            ? Icons.hourglass_empty_rounded
+                            : Icons.add_rounded,
+                        label: _isSaving ? 'Saving' : 'Add',
+                      ),
                     ),
-                  ),
                 ],
               ),
               const SizedBox(height: 24),
@@ -65,10 +68,11 @@ class _ProfileServicesCardState extends State<ProfileServicesCard> {
                   body: 'Try again in a moment.',
                 )
               else if (services.isEmpty)
-                const _ServiceEmptyState()
+                _ServiceEmptyState(isOwner: widget.isOwner)
               else
                 _ServicesGrid(
                   services: services,
+                  isOwner: widget.isOwner,
                   onEdit: (service) => _openEditEditor(services, service),
                 ),
             ],
@@ -79,6 +83,7 @@ class _ProfileServicesCardState extends State<ProfileServicesCard> {
   }
 
   Future<void> _openAddEditor(List<CreatorServicePackage> services) async {
+    if (!widget.isOwner) return;
     final service = await showModalBottomSheet<CreatorServicePackage>(
       context: context,
       isScrollControlled: true,
@@ -103,6 +108,7 @@ class _ProfileServicesCardState extends State<ProfileServicesCard> {
     List<CreatorServicePackage> services,
     CreatorServicePackage target,
   ) async {
+    if (!widget.isOwner) return;
     final service = await showModalBottomSheet<CreatorServicePackage>(
       context: context,
       isScrollControlled: true,
@@ -156,7 +162,9 @@ class _ServicesLoading extends StatelessWidget {
 // ── Empty state ───────────────────────────────────────────────────────────────
 
 class _ServiceEmptyState extends StatelessWidget {
-  const _ServiceEmptyState();
+  const _ServiceEmptyState({required this.isOwner});
+
+  final bool isOwner;
 
   @override
   Widget build(BuildContext context) {
@@ -169,11 +177,7 @@ class _ServiceEmptyState extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 42),
         child: Column(
           children: [
-            Icon(
-              Icons.business_center_outlined,
-              color: colors.faint,
-              size: 32,
-            ),
+            Icon(Icons.business_center_outlined, color: colors.faint, size: 32),
             const SizedBox(height: 14),
             Text(
               'No service packages yet',
@@ -181,7 +185,9 @@ class _ServiceEmptyState extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'Add the services you offer and starting rates.',
+              isOwner
+                  ? 'Add the services you offer and starting rates.'
+                  : 'Public service packages will appear here.',
               textAlign: TextAlign.center,
               style: TextStyle(color: colors.faint, fontSize: 14),
             ),
@@ -195,9 +201,14 @@ class _ServiceEmptyState extends StatelessWidget {
 // ── Services grid ─────────────────────────────────────────────────────────────
 
 class _ServicesGrid extends StatelessWidget {
-  const _ServicesGrid({required this.services, required this.onEdit});
+  const _ServicesGrid({
+    required this.services,
+    required this.isOwner,
+    required this.onEdit,
+  });
 
   final List<CreatorServicePackage> services;
+  final bool isOwner;
   final ValueChanged<CreatorServicePackage> onEdit;
 
   @override
@@ -216,6 +227,7 @@ class _ServicesGrid extends StatelessWidget {
                   width: cardWidth,
                   child: _ServicePackageCard(
                     service: service,
+                    isOwner: isOwner,
                     onEdit: () => onEdit(service),
                   ),
                 ),
@@ -230,9 +242,14 @@ class _ServicesGrid extends StatelessWidget {
 // ── Service package card ──────────────────────────────────────────────────────
 
 class _ServicePackageCard extends StatelessWidget {
-  const _ServicePackageCard({required this.service, required this.onEdit});
+  const _ServicePackageCard({
+    required this.service,
+    required this.isOwner,
+    required this.onEdit,
+  });
 
   final CreatorServicePackage service;
+  final bool isOwner;
   final VoidCallback onEdit;
 
   @override
@@ -269,12 +286,13 @@ class _ServicePackageCard extends StatelessWidget {
                   ),
                 ),
               ),
-              IconButton(
-                onPressed: onEdit,
-                icon: const Icon(Icons.edit_outlined),
-                color: colors.muted,
-                tooltip: 'Edit service',
-              ),
+              if (isOwner)
+                IconButton(
+                  onPressed: onEdit,
+                  icon: const Icon(Icons.edit_outlined),
+                  color: colors.muted,
+                  tooltip: 'Edit service',
+                ),
             ],
           ),
           const SizedBox(height: 10),
@@ -354,8 +372,7 @@ class ProfileServiceEditorSheet extends StatefulWidget {
       _ProfileServiceEditorSheetState();
 }
 
-class _ProfileServiceEditorSheetState
-    extends State<ProfileServiceEditorSheet> {
+class _ProfileServiceEditorSheetState extends State<ProfileServiceEditorSheet> {
   late CreatorServicePackage _draft;
 
   @override
@@ -473,8 +490,8 @@ class _ProfileServiceEditorSheetState
                           onPressed: () {
                             final features = [..._draft.features]..removeAt(i);
                             setState(
-                              () => _draft =
-                                  _draft.copyWith(features: features),
+                              () =>
+                                  _draft = _draft.copyWith(features: features),
                             );
                           },
                           icon: const Icon(Icons.close_rounded),

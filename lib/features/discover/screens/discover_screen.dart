@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../../../core/platform/native_share_service.dart';
 import '../../auth/data/auth_session_store.dart';
+import '../../profile/profile_screen.dart';
 import '../data/discover_api_service.dart';
 import '../data/discover_models.dart';
 import '../utils/discover_colors.dart';
@@ -20,11 +22,14 @@ class DiscoverScreen extends StatefulWidget {
     super.key,
     DiscoverFeedRepository? feedRepository,
     String? singlePostId,
+    ValueChanged<bool>? onChromeVisibilityChanged,
   }) : _feedRepository = feedRepository,
-       _singlePostId = singlePostId;
+       _singlePostId = singlePostId,
+       _onChromeVisibilityChanged = onChromeVisibilityChanged;
 
   final DiscoverFeedRepository? _feedRepository;
   final String? _singlePostId;
+  final ValueChanged<bool>? _onChromeVisibilityChanged;
 
   @override
   State<DiscoverScreen> createState() => _DiscoverScreenState();
@@ -32,6 +37,7 @@ class DiscoverScreen extends StatefulWidget {
 
 class _DiscoverScreenState extends State<DiscoverScreen> {
   static const _pageSize = 10;
+  static const _chromeToggleDistance = 18.0;
 
   late final DiscoverFeedRepository _feedRepository;
   late final bool _ownsRepository;
@@ -54,13 +60,17 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   final Set<String> _pendingRepostTargetIds = {};
   final Map<String, int> _commentCountOverrides = {};
   final Set<String> _pendingDeletePostIds = {};
+  bool _isChromeVisible = true;
+  double _lastScrollOffset = 0;
+  double _scrollIntentDistance = 0;
+  ScrollDirection _lastScrollDirection = ScrollDirection.idle;
 
   @override
   void initState() {
     super.initState();
     _feedRepository = widget._feedRepository ?? DiscoverApiService();
     _ownsRepository = widget._feedRepository == null;
-    _scrollController.addListener(_maybeLoadMore);
+    _scrollController.addListener(_handleFeedScroll);
     _loadFirstPage();
   }
 
@@ -72,13 +82,14 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       _nextCursor = null;
       _hasMore = true;
       _error = null;
+      _setChromeVisible(true);
       _loadFirstPage();
     }
   }
 
   @override
   void dispose() {
-    _scrollController.removeListener(_maybeLoadMore);
+    _scrollController.removeListener(_handleFeedScroll);
     _scrollController.dispose();
     if (_ownsRepository) _feedRepository.close();
     super.dispose();
@@ -528,6 +539,53 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     }
   }
 
+  void _handleFeedScroll() {
+    if (!_scrollController.hasClients) return;
+    _maybeLoadMore();
+    _updateChromeVisibilityForScroll();
+  }
+
+  void _updateChromeVisibilityForScroll() {
+    final position = _scrollController.position;
+    final offset = position.pixels;
+    final direction = position.userScrollDirection;
+
+    if (offset <= 0) {
+      _lastScrollOffset = 0;
+      _scrollIntentDistance = 0;
+      _lastScrollDirection = ScrollDirection.idle;
+      _setChromeVisible(true);
+      return;
+    }
+
+    if (direction == ScrollDirection.idle) {
+      _lastScrollOffset = offset;
+      return;
+    }
+
+    final delta = (offset - _lastScrollOffset).abs();
+    if (direction != _lastScrollDirection) {
+      _scrollIntentDistance = 0;
+      _lastScrollDirection = direction;
+    }
+    _scrollIntentDistance += delta;
+    _lastScrollOffset = offset;
+
+    if (_scrollIntentDistance < _chromeToggleDistance) return;
+
+    if (direction == ScrollDirection.reverse) {
+      _setChromeVisible(false);
+    } else if (direction == ScrollDirection.forward) {
+      _setChromeVisible(true);
+    }
+  }
+
+  void _setChromeVisible(bool visible) {
+    if (_isChromeVisible == visible) return;
+    setState(() => _isChromeVisible = visible);
+    widget._onChromeVisibilityChanged?.call(visible);
+  }
+
   void _queueLoadMoreIfNeeded() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scrollController.hasClients) return;
@@ -545,7 +603,18 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         bottom: false,
         child: Column(
           children: [
-            DiscoverHeader(colors: colors, onCreatePost: _openPostComposer),
+            ClipRect(
+              child: AnimatedAlign(
+                alignment: Alignment.bottomCenter,
+                heightFactor: _isChromeVisible ? 1 : 0,
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                child: DiscoverHeader(
+                  colors: colors,
+                  onCreatePost: _openPostComposer,
+                ),
+              ),
+            ),
             Expanded(child: _buildFeed(colors)),
           ],
         ),
@@ -612,6 +681,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
               likeCount: _resolveLikeCount(_posts[index]),
               isLikePending: _isLikePending(_posts[index]),
               onToggleLike: () => _togglePostLike(_posts[index]),
+              onOpenProfile: () => _openActorProfile(_posts[index]),
               isReposted: _resolveReposted(_posts[index]),
               repostCount: _resolveRepostCount(_posts[index]),
               commentCount: _resolveCommentCount(_posts[index]),
@@ -633,6 +703,27 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
             onRetry: _loadMore,
           );
         },
+      ),
+    );
+  }
+
+  void _openActorProfile(DiscoverPost post) {
+    final username = _normalizeHandle(post.actorHandle);
+    final profileId = post.actorId?.trim();
+    if (username.isEmpty && (profileId == null || profileId.isEmpty)) return;
+
+    final lookup = username.isNotEmpty ? username : profileId!;
+    final isBrand = post.role.trim().toUpperCase() == 'BRAND';
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: RouteSettings(
+          name: isBrand ? '/brand/$lookup' : '/profile/$lookup',
+        ),
+        builder: (_) => ProfileScreen(
+          profileId: profileId,
+          username: username.isEmpty ? null : username,
+          profileType: post.role,
+        ),
       ),
     );
   }

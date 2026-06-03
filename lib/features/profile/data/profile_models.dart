@@ -61,6 +61,11 @@ class ProfileFallbacks {
 
 class CreatorProfileDetails {
   const CreatorProfileDetails({
+    this.userId,
+    this.username,
+    this.displayName,
+    this.avatarUrl,
+    this.profileType,
     this.coverImageUrl,
     this.headline,
     this.tagline,
@@ -82,8 +87,15 @@ class CreatorProfileDetails {
     this.completedCampaigns,
     this.avgRating,
     this.reviewCount,
+    this.servicePackages = const [],
+    this.workHighlights = const [],
   });
 
+  final String? userId;
+  final String? username;
+  final String? displayName;
+  final String? avatarUrl;
+  final String? profileType;
   final String? coverImageUrl;
   final String? headline;
   final String? tagline;
@@ -105,31 +117,114 @@ class CreatorProfileDetails {
   final int? completedCampaigns;
   final num? avgRating;
   final int? reviewCount;
+  final List<CreatorServicePackage> servicePackages;
+  final List<CreatorWorkHighlight> workHighlights;
 
   factory CreatorProfileDetails.fromJson(Map<String, dynamic> json) {
-    final payload = _unwrapData(json) ?? json;
+    final root = _unwrapData(json) ?? json;
+    final user = _record(root['user']);
+    final payload =
+        _record(root['profile']) ??
+        _record(root['creatorProfile']) ??
+        _record(root['brandProfile']) ??
+        root;
+    final profileType =
+        _displayString(root['profileType']) ??
+        _displayString(user?['systemRole']) ??
+        _displayString(payload['profileType']);
+    final normalizedType = profileType?.toUpperCase();
+    final isBrand = normalizedType == 'BRAND';
+    final availabilityStatus =
+        _displayString(payload['availabilityStatus']) ??
+        (isBrand ? 'OPEN' : null);
+
     return CreatorProfileDetails(
-      coverImageUrl: _displayString(payload['coverImageUrl']),
-      headline: _displayString(payload['headline']),
+      userId: _displayString(user?['id']) ?? _displayString(payload['userId']),
+      username:
+          _displayString(user?['username']) ??
+          _displayString(payload['username']),
+      displayName: _firstString([
+        user?['displayName'],
+        _joinName(user?['firstName'], user?['lastName']),
+        payload['companyName'],
+        payload['agencyName'],
+        payload['displayName'],
+      ]),
+      avatarUrl: _firstString([
+        user?['avatarUrl'],
+        payload['avatarUrl'],
+        payload['logoUrl'],
+        payload['profileImageUrl'],
+      ]),
+      profileType: profileType,
+      coverImageUrl: _firstString([
+        payload['coverImageUrl'],
+        user?['coverImageUrl'],
+      ]),
+      headline: _firstString([
+        payload['headline'],
+        payload['tagline'],
+        payload['industry'],
+      ]),
       tagline: _displayString(payload['tagline']),
-      bio: _displayString(payload['bio']),
-      city: _displayString(payload['city']),
+      bio: _firstString([
+        payload['bio'],
+        payload['description'],
+        payload['about'],
+      ]),
+      city:
+          _displayString(payload['city']) ??
+          _displayString(payload['headquarters']),
       state: _displayString(payload['state']),
       country: _displayString(payload['country']),
-      availabilityStatus: _displayString(payload['availabilityStatus']),
-      isOpenToWork: _bool(payload['isOpenToWork']),
-      careerTier: _displayString(payload['careerTier']),
+      availabilityStatus: availabilityStatus,
+      isOpenToWork:
+          _bool(payload['isOpenToWork']) ||
+          (isBrand && availabilityStatus != 'UNAVAILABLE'),
+      careerTier:
+          _displayString(payload['careerTier']) ?? (isBrand ? 'MID' : null),
       languages: _stringList(payload['languages']),
-      niches: _stringList(payload['niches']),
-      contentTypes: _stringList(payload['contentTypes']),
-      skills: _stringList(payload['skills']),
-      workStyle: _displayString(payload['workStyle']),
-      totalFollowers: _num(payload['totalFollowers']),
-      totalReach: _num(payload['totalReach']),
-      avgEngagementRate: _num(payload['avgEngagementRate']),
-      completedCampaigns: _intOrNull(payload['completedCampaigns']),
+      niches: _mergedStringLists([
+        payload['niches'],
+        payload['targetNiches'],
+        payload['targetCreatorCategories'],
+      ]),
+      contentTypes: _mergedStringLists([
+        payload['contentTypes'],
+        payload['preferredPlatforms'],
+        payload['collaborationTypes'],
+      ]),
+      skills: _mergedStringLists([
+        payload['skills'],
+        payload['targetCreatorCategories'],
+        payload['preferredCreatorSkills'],
+      ]),
+      workStyle:
+          _displayString(payload['workStyle']) ??
+          _displayString(payload['workingStyle']),
+      totalFollowers:
+          _num(payload['totalFollowers']) ?? _num(payload['followerCount']),
+      totalReach: _num(payload['totalReach']) ?? _num(payload['monthlyReach']),
+      avgEngagementRate:
+          _num(payload['avgEngagementRate']) ?? _num(payload['engagementRate']),
+      completedCampaigns:
+          _intOrNull(payload['completedCampaigns']) ??
+          _intOrNull(payload['totalCampaigns']),
       avgRating: _num(payload['avgRating']),
       reviewCount: _intOrNull(payload['reviewCount']),
+      servicePackages: _modelList(
+        payload['servicePackages'] ??
+            payload['services'] ??
+            root['servicePackages'],
+        CreatorServicePackage.fromJson,
+      ),
+      workHighlights: _modelList(
+        payload['workHighlights'] ??
+            payload['portfolioItems'] ??
+            payload['achievements'] ??
+            root['workHighlights'],
+        CreatorWorkHighlight.fromJson,
+      ),
     );
   }
 }
@@ -164,8 +259,10 @@ class ProfileHeroData {
     AuthUser? user,
   }) {
     final fullName = _firstString([
+      profile.displayName,
       user?.displayName,
       user?.username,
+      profile.username,
       ProfileFallbacks.displayName,
     ]);
     final location = _joinLocation(
@@ -180,8 +277,9 @@ class ProfileHeroData {
         profile.coverImageUrl,
         user?.coverImageUrl,
         user?.creatorProfile?.coverImageUrl,
+        user?.brandProfile?.coverImageUrl,
       ]),
-      avatarUrl: _firstString([user?.avatarUrl]),
+      avatarUrl: _firstString([profile.avatarUrl, user?.avatarUrl]),
       fullName: fullName,
       headline: _firstString([
         profile.headline,
@@ -489,12 +587,30 @@ class CreatorWorkHighlight {
         'local-${DateTime.now().microsecondsSinceEpoch}',
       ]),
       title: _displayString(json['title']) ?? '',
-      client: _displayString(json['client']) ?? '',
-      platform: _displayString(json['platform']) ?? '',
-      summary: _displayString(json['summary']) ?? '',
-      result: _displayString(json['result']) ?? '',
+      client:
+          _displayString(json['client']) ??
+          _displayString(json['clientName']) ??
+          _displayString(json['brandName']) ??
+          '',
+      platform:
+          _displayString(json['platform']) ??
+          _displayString(json['channel']) ??
+          '',
+      summary:
+          _displayString(json['summary']) ??
+          _displayString(json['description']) ??
+          '',
+      result:
+          _displayString(json['result']) ??
+          _displayString(json['outcome']) ??
+          _displayString(json['metric']) ??
+          '',
       tags: _stringList(json['tags']),
-      coverUrl: _displayString(json['coverUrl']) ?? '',
+      coverUrl:
+          _displayString(json['coverUrl']) ??
+          _displayString(json['imageUrl']) ??
+          _displayString(json['mediaUrl']) ??
+          '',
       sortOrder: _intOrNull(json['sortOrder']) ?? 0,
     );
   }
@@ -504,6 +620,9 @@ Map<String, dynamic>? _unwrapData(Map<String, dynamic> json) {
   final data = json['data'];
   return data is Map<String, dynamic> ? data : null;
 }
+
+Map<String, dynamic>? _record(Object? value) =>
+    value is Map ? Map<String, dynamic>.from(value) : null;
 
 String? _displayString(Object? value) {
   if (value is String && value.trim().isNotEmpty) return value.trim();
@@ -526,6 +645,11 @@ String _joinLocation(String? city, String? state, String? country) =>
         .where((value) => value.isNotEmpty)
         .join(', ');
 
+String _joinName(Object? firstName, Object? lastName) => [
+  _displayString(firstName),
+  _displayString(lastName),
+].whereType<String>().where((value) => value.isNotEmpty).join(' ');
+
 bool _bool(Object? value) {
   if (value is bool) return value;
   if (value is String) return value.toLowerCase() == 'true';
@@ -546,6 +670,30 @@ List<String> _stringList(Object? value) {
       .map(_displayString)
       .whereType<String>()
       .where((item) => item.isNotEmpty)
+      .toList(growable: false);
+}
+
+List<String> _mergedStringLists(List<Object?> values) {
+  final seen = <String>{};
+  final items = <String>[];
+  for (final value in values) {
+    for (final item in _stringList(value)) {
+      final key = item.toLowerCase();
+      if (seen.add(key)) items.add(item);
+    }
+  }
+  return items;
+}
+
+List<T> _modelList<T>(
+  Object? value,
+  T Function(Map<String, dynamic> json) parse,
+) {
+  if (value is! List) return <T>[];
+  return value
+      .map(_record)
+      .whereType<Map<String, dynamic>>()
+      .map(parse)
       .toList(growable: false);
 }
 

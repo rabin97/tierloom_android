@@ -84,6 +84,42 @@ void main() {
     expect(find.text('Ravina Kamboj'), findsOneWidget);
   });
 
+  testWidgets('Discover screen hides and restores chrome on feed scroll', (
+    WidgetTester tester,
+  ) async {
+    final repository = _FakeDiscoverRepository(postCount: 8);
+    final visibilityEvents = <bool>[];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          FlutterQuillLocalizations.delegate,
+        ],
+        supportedLocales: FlutterQuillLocalizations.supportedLocales,
+        home: Scaffold(
+          body: DiscoverScreen(
+            feedRepository: repository,
+            onChromeVisibilityChanged: visibilityEvents.add,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.drag(find.byType(ListView), const Offset(0, -360));
+    await tester.pump(const Duration(milliseconds: 240));
+
+    expect(visibilityEvents, contains(false));
+
+    await tester.drag(find.byType(ListView), const Offset(0, 80));
+    await tester.pump(const Duration(milliseconds: 240));
+
+    expect(visibilityEvents.last, isTrue);
+  });
+
   testWidgets('Discover screen creates text posts', (
     WidgetTester tester,
   ) async {
@@ -391,6 +427,60 @@ void main() {
     }
   });
 
+  testWidgets('Profile screen renders public profile without owner controls', (
+    WidgetTester tester,
+  ) async {
+    final repository = _FakeProfileRepository();
+    final activityRepository = _FakeProfileActivityRepository();
+    authSessionStore.setSession(
+      const AuthSession(
+        accessToken: 'access-token',
+        refreshToken: 'refresh-token',
+        user: AuthUser(
+          id: 'user-1',
+          email: 'creator@example.com',
+          username: 'api_creator',
+          firstName: 'API',
+          lastName: 'Creator',
+          systemRole: SystemRole.creator,
+          subscriptionTier: SubscriptionTier.free,
+        ),
+      ),
+    );
+
+    try {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ProfileScreen(
+            profileId: 'user-2',
+            username: 'public_creator',
+            profileType: 'CREATOR',
+            repository: repository,
+            activityRepository: activityRepository,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(repository.publicFetchCalls, 1);
+      expect(repository.currentFetchCalls, 0);
+      expect(find.text('Public creator hero'), findsOneWidget);
+      expect(
+        find.text('Recent Discover posts from Public Creator.'),
+        findsOneWidget,
+      );
+      expect(find.text('Edit Cover'), findsNothing);
+      expect(find.text('Post update'), findsNothing);
+      expect(find.text('Add'), findsNothing);
+      expect(find.text('Add proof'), findsNothing);
+      expect(find.byTooltip('Edit service'), findsNothing);
+      expect(find.byTooltip('Edit proof'), findsNothing);
+      expect(find.byTooltip('Delete proof'), findsNothing);
+    } finally {
+      authSessionStore.clear();
+    }
+  });
+
   testWidgets('Notifications screen renders API notifications', (
     WidgetTester tester,
   ) async {
@@ -435,9 +525,10 @@ void main() {
 }
 
 class _FakeDiscoverRepository implements DiscoverFeedRepository {
-  _FakeDiscoverRepository({this.actorId});
+  _FakeDiscoverRepository({this.actorId, this.postCount = 1});
 
   final String? actorId;
+  final int postCount;
   final List<String> followCalls = [];
   final List<String> unfollowCalls = [];
   final List<String> likeCalls = [];
@@ -454,9 +545,10 @@ class _FakeDiscoverRepository implements DiscoverFeedRepository {
   @override
   Future<DiscoverFeedPage> fetchFeed({String? cursor, int limit = 20}) async {
     return DiscoverFeedPage(
-      posts: [
-        DiscoverPost(
-          id: 'post-1',
+      posts: List.generate(postCount, (index) {
+        final suffix = index == 0 ? '' : ' ${index + 1}';
+        return DiscoverPost(
+          id: 'post-${index + 1}',
           actorId: actorId,
           role: 'CREATOR',
           actorName: 'Ravina Kamboj',
@@ -465,11 +557,11 @@ class _FakeDiscoverRepository implements DiscoverFeedRepository {
           timestampLabel: 'Just now',
           tone: DiscoverTone.cyan,
           formatLabel: 'Post',
-          title: 'Live creator launch',
+          title: 'Live creator launch$suffix',
           body: 'A fresh Discover post from the API.',
           bodyJson: null,
           mediaKind: DiscoverMediaKind.text,
-          mediaTitle: 'Live creator launch',
+          mediaTitle: 'Live creator launch$suffix',
           mediaMeta: '',
           mediaAspectRatio: '',
           engagement: const DiscoverEngagement(
@@ -482,8 +574,8 @@ class _FakeDiscoverRepository implements DiscoverFeedRepository {
           viewerLiked: false,
           viewerFollowing: false,
           viewerReposted: false,
-        ),
-      ],
+        );
+      }),
       nextCursor: null,
       hasMore: false,
     );
@@ -765,11 +857,15 @@ class _FakeCampaignRepository implements CampaignRepository {
 }
 
 class _FakeProfileRepository implements ProfileRepository {
+  int currentFetchCalls = 0;
+  int publicFetchCalls = 0;
+
   @override
   void close() {}
 
   @override
   Future<CreatorProfileDetails> fetchCurrentCreatorProfile() async {
+    currentFetchCalls += 1;
     return const CreatorProfileDetails(
       coverImageUrl: '',
       headline: 'Creator hero from API',
@@ -788,6 +884,56 @@ class _FakeProfileRepository implements ProfileRepository {
       completedCampaigns: 7,
       avgRating: 4.8,
       reviewCount: 9,
+    );
+  }
+
+  @override
+  Future<CreatorProfileDetails> fetchPublicProfile({
+    String? username,
+    String? profileId,
+    String? profileType,
+  }) async {
+    publicFetchCalls += 1;
+    return const CreatorProfileDetails(
+      userId: 'user-2',
+      username: 'public_creator',
+      displayName: 'Public Creator',
+      coverImageUrl: '',
+      headline: 'Public creator hero',
+      bio: 'Read-only public profile.',
+      city: 'Delhi',
+      country: 'India',
+      availabilityStatus: 'OPEN',
+      isOpenToWork: true,
+      careerTier: 'MICRO',
+      languages: ['English'],
+      niches: ['LIFESTYLE'],
+      contentTypes: ['REEL'],
+      skills: ['Public UGC'],
+      servicePackages: [
+        CreatorServicePackage(
+          id: 'public-service-1',
+          name: 'Public reel package',
+          duration: '7',
+          price: '750',
+          features: ['Concept and delivery'],
+          iconKey: 'briefcase',
+          sortOrder: 0,
+        ),
+      ],
+      workHighlights: [
+        CreatorWorkHighlight(
+          id: 'public-proof-1',
+          title: 'Public proof case',
+          client: 'BrightCo',
+          platform: 'Instagram',
+          summary: 'A public proof case.',
+          result: '300K impressions',
+          tags: ['Public'],
+          coverUrl: '',
+          sortOrder: 0,
+        ),
+      ],
     );
   }
 }

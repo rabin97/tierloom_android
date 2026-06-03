@@ -29,6 +29,7 @@ class DiscoverPostCard extends StatefulWidget {
     required this.isDeleting,
     required this.onRepost,
     required this.onOpenComments,
+    required this.onOpenProfile,
     required this.onOpenPostOptions,
     required this.onShare,
   });
@@ -51,6 +52,7 @@ class DiscoverPostCard extends StatefulWidget {
   final bool isDeleting;
   final VoidCallback onRepost;
   final VoidCallback onOpenComments;
+  final VoidCallback onOpenProfile;
   final VoidCallback onOpenPostOptions;
   final VoidCallback onShare;
 
@@ -82,6 +84,7 @@ class _DiscoverPostCardState extends State<DiscoverPostCard> {
               onToggleFollow: widget.onToggleFollow,
               canManage: widget.canManage,
               isDeleting: widget.isDeleting,
+              onOpenProfile: widget.onOpenProfile,
               onOpenPostOptions: widget.onOpenPostOptions,
               onShare: widget.onShare,
             ),
@@ -232,6 +235,7 @@ class _PostHeader extends StatelessWidget {
     required this.onToggleFollow,
     required this.canManage,
     required this.isDeleting,
+    required this.onOpenProfile,
     required this.onOpenPostOptions,
     required this.onShare,
   });
@@ -244,6 +248,7 @@ class _PostHeader extends StatelessWidget {
   final VoidCallback onToggleFollow;
   final bool canManage;
   final bool isDeleting;
+  final VoidCallback onOpenProfile;
   final VoidCallback onOpenPostOptions;
   final VoidCallback onShare;
 
@@ -252,68 +257,86 @@ class _PostHeader extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        DiscoverAvatar(
-          name: post.actorName,
-          imageUrl: post.actorAvatarUrl,
-          size: 58,
-          colors: colors,
-          tone: post.tone,
+        InkWell(
+          onTap: onOpenProfile,
+          customBorder: const CircleBorder(),
+          child: DiscoverAvatar(
+            name: post.actorName,
+            imageUrl: post.actorAvatarUrl,
+            size: 58,
+            colors: colors,
+            tone: post.tone,
+          ),
         ),
         const SizedBox(width: 14),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                post.actorName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTextStyles.titleMedium.copyWith(
-                  color: colors.textPrimary,
-                  fontSize: 18,
-                  letterSpacing: 0,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Row(
-                children: [
-                  Icon(
-                    roleIcon(post.role),
-                    color: colors.textSecondary,
-                    size: 18,
-                  ),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      post.actorRoleLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.bodyLarge.copyWith(
-                        color: colors.textSecondary,
-                        letterSpacing: 0,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 3),
-              Row(
+          child: InkWell(
+            onTap: onOpenProfile,
+            borderRadius: BorderRadius.circular(8),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    post.timestampLabel,
-                    style: AppTextStyles.bodyMedium.copyWith(
-                      color: colors.textMuted,
+                    post.actorName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.titleMedium.copyWith(
+                      color: colors.textPrimary,
+                      fontSize: 18,
                       letterSpacing: 0,
                     ),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 7),
-                    child: Text('•', style: TextStyle(color: colors.textMuted)),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Icon(
+                        roleIcon(post.role),
+                        color: colors.textSecondary,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          post.actorRoleLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.bodyLarge.copyWith(
+                            color: colors.textSecondary,
+                            letterSpacing: 0,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  Icon(Icons.public_rounded, color: colors.textMuted, size: 15),
+                  const SizedBox(height: 3),
+                  Row(
+                    children: [
+                      Text(
+                        post.timestampLabel,
+                        style: AppTextStyles.bodyMedium.copyWith(
+                          color: colors.textMuted,
+                          letterSpacing: 0,
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 7),
+                        child: Text(
+                          '•',
+                          style: TextStyle(color: colors.textMuted),
+                        ),
+                      ),
+                      Icon(
+                        Icons.public_rounded,
+                        color: colors.textMuted,
+                        size: 15,
+                      ),
+                    ],
+                  ),
                 ],
               ),
-            ],
+            ),
           ),
         ),
         if (canFollow && !isFollowing)

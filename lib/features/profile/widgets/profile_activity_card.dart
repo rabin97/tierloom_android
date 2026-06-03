@@ -12,10 +12,12 @@ class ProfileActivityCard extends StatelessWidget {
     super.key,
     required this.displayName,
     required this.activityFuture,
+    this.isOwner = true,
   });
 
   final String displayName;
   final Future<DiscoverFeedPage> activityFuture;
+  final bool isOwner;
 
   @override
   Widget build(BuildContext context) {
@@ -34,7 +36,7 @@ class ProfileActivityCard extends StatelessWidget {
                   subtitle: 'Recent Discover posts from $displayName.',
                 ),
               ),
-              const ProfileLightButton(label: 'Post update'),
+              if (isOwner) const ProfileLightButton(label: 'Post update'),
             ],
           ),
           const SizedBox(height: 24),
@@ -203,9 +205,7 @@ class ProfileActivityPostCard extends StatelessWidget {
                   children: [
                     _PostMetric(
                       icon: Icons.favorite_border,
-                      value: profileFormatActivityCount(
-                        post.engagement.likes,
-                      ),
+                      value: profileFormatActivityCount(post.engagement.likes),
                     ),
                     const SizedBox(width: 10),
                     _PostMetric(
