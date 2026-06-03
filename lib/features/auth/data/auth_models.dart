@@ -53,6 +53,12 @@ class AuthSession {
       user: AuthUser.fromJson(user),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+    'accessToken': accessToken,
+    'refreshToken': refreshToken,
+    'user': user.toJson(),
+  };
 }
 
 class AuthUser {
@@ -114,6 +120,21 @@ class AuthUser {
           : null,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'email': email,
+    'username': username,
+    'firstName': firstName,
+    'lastName': lastName,
+    'avatarUrl': avatarUrl,
+    'coverImageUrl': coverImageUrl,
+    'systemRole': systemRole.value,
+    'subscriptionTier': subscriptionTier.value,
+    if (creatorProfile != null) 'creatorProfile': creatorProfile!.toJson(),
+    if (brandProfile != null) 'brandProfile': brandProfile!.toJson(),
+    if (agencyProfile != null) 'agencyProfile': agencyProfile!.toJson(),
+  };
 }
 
 class CreatorProfileClaim {
@@ -136,6 +157,13 @@ class CreatorProfileClaim {
         careerTier: json['careerTier'] as String?,
         coverImageUrl: json['coverImageUrl'] as String?,
       );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'profileSlug': profileSlug,
+    'careerTier': careerTier,
+    'coverImageUrl': coverImageUrl,
+  };
 }
 
 class BrandProfileClaim {
@@ -158,6 +186,13 @@ class BrandProfileClaim {
         companyName: json['companyName'] as String?,
         coverImageUrl: json['coverImageUrl'] as String?,
       );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'workspaceId': workspaceId,
+    'companyName': companyName,
+    'coverImageUrl': coverImageUrl,
+  };
 }
 
 class AgencyProfileClaim {
@@ -180,6 +215,13 @@ class AgencyProfileClaim {
         agencyName: json['agencyName'] as String?,
         coverImageUrl: json['coverImageUrl'] as String?,
       );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'workspaceId': workspaceId,
+    'agencyName': agencyName,
+    'coverImageUrl': coverImageUrl,
+  };
 }
 
 String _requiredString(Map<String, dynamic> json, String key) {

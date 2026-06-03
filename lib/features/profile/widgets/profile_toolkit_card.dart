@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../utils/profile_colors.dart';
 import 'profile_shared_widgets.dart';
 
 class ProfileToolkitCard extends StatelessWidget {
@@ -31,8 +30,7 @@ class ProfileToolkitCard extends StatelessWidget {
                 )
               else if (skills.isEmpty)
                 const ProfileSmallState(
-                  message:
-                      'Add the capabilities brands should remember first.',
+                  message: 'Add the capabilities brands should remember first.',
                 )
               else
                 _ToolkitChipWrap(skills: skills),

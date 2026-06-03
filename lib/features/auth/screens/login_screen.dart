@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
-import '../../../core/theme/app_text_styles.dart';
 import '../data/auth_api_service.dart';
 import '../data/auth_session_store.dart';
 import '../utils/auth_input_helpers.dart';
@@ -88,13 +86,13 @@ class _LoginScreenState extends State<LoginScreen> {
     return message;
   }
 
-  void _openSignUp() => Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => const SignUpScreen()),
-      );
+  void _openSignUp() => Navigator.of(
+    context,
+  ).push(MaterialPageRoute(builder: (_) => const SignUpScreen()));
 
-  void _openForgotPassword() => Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => const ForgotPasswordScreen()),
-      );
+  void _openForgotPassword() => Navigator.of(
+    context,
+  ).push(MaterialPageRoute(builder: (_) => const ForgotPasswordScreen()));
 
   @override
   Widget build(BuildContext context) {
@@ -109,10 +107,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             if (_serverError != null) ...[
               const SizedBox(height: AppSpacing.md),
-              AuthBanner.error(
-                title: 'Sign-in failed',
-                message: _serverError!,
-              ),
+              AuthBanner.error(title: 'Sign-in failed', message: _serverError!),
             ],
             const SizedBox(height: AppSpacing.lg),
             Form(

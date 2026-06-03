@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_quill_test/flutter_quill_test.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tierloom_android/features/auth/data/auth_models.dart';
@@ -32,6 +33,35 @@ import 'package:tierloom_android/features/workspace/workspace_screen.dart';
 import 'package:tierloom_android/main.dart';
 
 void main() {
+  const secureStorageChannel = MethodChannel(
+    'plugins.it_nomads.com/flutter_secure_storage',
+  );
+
+  setUp(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(secureStorageChannel, (call) async {
+          switch (call.method) {
+            case 'containsKey':
+              return false;
+            case 'read':
+              return null;
+            case 'readAll':
+              return <String, String>{};
+            case 'delete':
+            case 'deleteAll':
+            case 'write':
+              return null;
+          }
+          return null;
+        });
+  });
+
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(secureStorageChannel, null);
+    authSessionStore.clear();
+  });
+
   test('Discover share link uses mobile UTM and referrer', () {
     final uri = buildDiscoverPostShareUri(
       postId: 'post 1',
@@ -56,8 +86,13 @@ void main() {
   });
 
   testWidgets('Tierloom app shows login screen', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
+    authSessionStore.clear();
+
     await tester.pumpWidget(const TierloomApp());
+
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    await tester.pumpAndSettle();
 
     expect(find.text('Sign in to your account'), findsOneWidget);
     expect(find.text('Sign in to Tierloom'), findsOneWidget);

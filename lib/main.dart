@@ -5,12 +5,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'core/platform/app_link_service.dart';
+import 'core/network/api_exception.dart';
 import 'core/providers/theme_provider.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_spacing.dart';
 import 'core/theme/app_text_styles.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/data/auth_models.dart';
+import 'features/auth/data/auth_api_service.dart';
 import 'features/auth/data/auth_session_store.dart';
 import 'features/auth/login_screen.dart';
 import 'features/campaigns/campaigns_screen.dart';
@@ -30,6 +32,7 @@ import 'features/workspace/workspace_screen.dart';
 final ThemeProvider themeProvider = ThemeProvider();
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
   runApp(const TierloomApp());
 }
 
@@ -107,10 +110,79 @@ class _TierloomAppState extends State<TierloomApp> {
           ],
           supportedLocales: FlutterQuillLocalizations.supportedLocales,
 
-          home: const LoginScreen(),
+          home: const _AuthBootstrapScreen(),
           routes: {'/home': (_) => const TierloomShell()},
         );
       },
+    );
+  }
+}
+
+class _AuthBootstrapScreen extends StatefulWidget {
+  const _AuthBootstrapScreen();
+
+  @override
+  State<_AuthBootstrapScreen> createState() => _AuthBootstrapScreenState();
+}
+
+class _AuthBootstrapScreenState extends State<_AuthBootstrapScreen> {
+  late final AuthApiService _authApi = AuthApiService();
+
+  @override
+  void initState() {
+    super.initState();
+    _restore();
+  }
+
+  @override
+  void dispose() {
+    _authApi.close();
+    super.dispose();
+  }
+
+  Future<void> _restore() async {
+    final storedSession = await authSessionStore.readStoredSession();
+    if (!mounted) return;
+
+    if (storedSession == null) {
+      _openLogin();
+      return;
+    }
+
+    try {
+      final session = await _authApi.restoreSession(storedSession);
+      if (!mounted) return;
+      authSessionStore.setSession(session);
+      _openHome();
+    } catch (error) {
+      if (!mounted) return;
+      if (error is ApiException && error.isUnauthorized) {
+        authSessionStore.clear();
+        _openLogin();
+        return;
+      }
+
+      authSessionStore.setSession(storedSession, persist: false);
+      _openHome();
+    }
+  }
+
+  void _openLogin() {
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
+    );
+  }
+
+  void _openHome() {
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(builder: (_) => const TierloomShell()),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      body: Center(child: CircularProgressIndicator(strokeWidth: 2)),
     );
   }
 }
