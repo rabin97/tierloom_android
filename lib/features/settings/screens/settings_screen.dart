@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/providers/theme_provider.dart';
@@ -183,12 +184,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 icon: Icons.gavel_outlined,
                 title: 'Terms & Conditions',
                 subtitle: 'Tierloom service terms',
-                onTap: () => _push(
-                  LegalTextSettingsPage(
-                    colors: colors,
-                    title: 'Terms & Conditions',
-                    body: _termsText,
-                  ),
+                onTap: () => _openSettingsWebLink(
+                  context,
+                  url: _termsAndConditionsUrl,
+                  fallbackTitle: 'Terms & Conditions',
                 ),
               ),
               _SettingsTile(
@@ -196,12 +195,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 icon: Icons.policy_outlined,
                 title: 'Privacy Policy',
                 subtitle: 'How Tierloom handles account data',
-                onTap: () => _push(
-                  LegalTextSettingsPage(
-                    colors: colors,
-                    title: 'Privacy Policy',
-                    body: _privacyText,
-                  ),
+                onTap: () => _openSettingsWebLink(
+                  context,
+                  url: _privacyPolicyUrl,
+                  fallbackTitle: 'Privacy Policy',
                 ),
               ),
             ],
@@ -232,6 +229,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _push(Widget page) {
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+  }
+}
+
+Future<void> _openSettingsWebLink(
+  BuildContext context, {
+  required String url,
+  required String fallbackTitle,
+}) async {
+  final launched = await launchUrl(
+    Uri.parse(url),
+    mode: LaunchMode.inAppBrowserView,
+  );
+
+  if (!launched && context.mounted) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('Could not open $fallbackTitle.')));
   }
 }
 
@@ -1433,6 +1447,11 @@ class HelpSupportSettingsPage extends StatelessWidget {
                 icon: Icons.question_answer_outlined,
                 title: 'FAQ',
                 value: 'Common questions about campaigns and profiles',
+                onTap: () => _openSettingsWebLink(
+                  context,
+                  url: _helpUrl,
+                  fallbackTitle: 'FAQ',
+                ),
               ),
               _InfoTile(
                 colors: colors,
@@ -1493,44 +1512,6 @@ class AboutSettingsPage extends StatelessWidget {
                 const SizedBox(height: 16),
                 _StatusPill(label: 'Version 1.0.0', colors: colors),
               ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class LegalTextSettingsPage extends StatelessWidget {
-  const LegalTextSettingsPage({
-    super.key,
-    required this.colors,
-    required this.title,
-    required this.body,
-  });
-
-  final SettingsPalette colors;
-  final String title;
-  final String body;
-
-  @override
-  Widget build(BuildContext context) {
-    return _SettingsScaffold(
-      title: title,
-      colors: colors,
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: _cardDecoration(colors),
-            child: Text(
-              body,
-              style: AppTextStyles.bodyMedium.copyWith(
-                color: colors.muted,
-                letterSpacing: 0,
-                height: 1.55,
-              ),
             ),
           ),
         ],
@@ -1735,8 +1716,6 @@ String _messageFor(Object error) {
   return 'We could not complete that request right now. Please try again.';
 }
 
-const _termsText =
-    'Tierloom operates as a creator commerce platform for profiles, campaigns, messaging, and wallet workflows. By using Tierloom, you agree to keep account information accurate, follow campaign commitments, and respect platform community expectations. Subscription, payout, and collaboration terms may vary by account role and feature availability.';
-
-const _privacyText =
-    'Tierloom uses account, profile, campaign, message, notification, and payment-related data to operate the service, protect users, and improve creator discovery. Payment credentials are handled by payment processors where applicable. For privacy questions, contact support@tierloom.com.';
+const _termsAndConditionsUrl = 'https://www.tierloom.com/terms-and-conditions';
+const _privacyPolicyUrl = 'https://www.tierloom.com/privacy-policy';
+const _helpUrl = 'https://www.tierloom.com/help';
