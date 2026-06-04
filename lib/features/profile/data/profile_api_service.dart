@@ -19,6 +19,12 @@ abstract class ProfileRepository {
   void close();
 }
 
+abstract class ProfileAccountMetricsRepository {
+  Future<ProfileViewState> fetchCurrentProfileViewState();
+
+  void close();
+}
+
 class ProfileApiService implements ProfileRepository {
   ProfileApiService({ApiClient? client}) : _client = client ?? ApiClient();
 
@@ -92,6 +98,51 @@ class ProfileApiService implements ProfileRepository {
       rethrow;
     } on FormatException {
       throw const ApiException('The profile response could not be read.');
+    } on TimeoutException {
+      throw const ApiException('The server took too long to respond.');
+    } on SocketException {
+      throw const ApiException(
+        'Could not reach the server. Check your connection and try again.',
+      );
+    }
+  }
+}
+
+class ProfileAccountMetricsApiService
+    implements ProfileAccountMetricsRepository {
+  ProfileAccountMetricsApiService({ApiClient? client})
+    : _client = client ?? ApiClient();
+
+  final ApiClient _client;
+
+  @override
+  void close() => _client.close();
+
+  @override
+  Future<ProfileViewState> fetchCurrentProfileViewState() async {
+    final response = await _authorizedRequest(
+      () => _client.getJson('user/me', bearerToken: _accessToken),
+    );
+    return ProfileViewState.fromJson(response);
+  }
+
+  String get _accessToken {
+    final token = authSessionStore.accessToken;
+    if (token == null || token.isEmpty) {
+      throw const ApiException('Please sign in to load profile statistics.');
+    }
+    return token;
+  }
+
+  Future<Map<String, dynamic>> _authorizedRequest(
+    Future<Map<String, dynamic>> Function() request,
+  ) async {
+    try {
+      return await request();
+    } on ApiException {
+      rethrow;
+    } on FormatException {
+      throw const ApiException('The profile statistics could not be read.');
     } on TimeoutException {
       throw const ApiException('The server took too long to respond.');
     } on SocketException {

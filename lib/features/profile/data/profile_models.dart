@@ -82,6 +82,7 @@ class CreatorProfileDetails {
     this.skills = const [],
     this.workStyle,
     this.totalFollowers,
+    this.totalFollowing,
     this.totalReach,
     this.avgEngagementRate,
     this.completedCampaigns,
@@ -112,6 +113,7 @@ class CreatorProfileDetails {
   final List<String> skills;
   final String? workStyle;
   final num? totalFollowers;
+  final num? totalFollowing;
   final num? totalReach;
   final num? avgEngagementRate;
   final int? completedCampaigns;
@@ -203,8 +205,17 @@ class CreatorProfileDetails {
           _displayString(payload['workStyle']) ??
           _displayString(payload['workingStyle']),
       totalFollowers:
-          _num(payload['totalFollowers']) ?? _num(payload['followerCount']),
-      totalReach: _num(payload['totalReach']) ?? _num(payload['monthlyReach']),
+          _num(payload['totalFollowers']) ??
+          _num(payload['followerCount']) ??
+          _sumSocialMetric(payload['socialProfiles'], 'followersCount'),
+      totalFollowing:
+          _num(payload['totalFollowing']) ??
+          _num(payload['followingCount']) ??
+          _sumSocialMetric(payload['socialProfiles'], 'followingCount'),
+      totalReach:
+          _num(payload['totalReach']) ??
+          _num(payload['monthlyReach']) ??
+          _sumSocialMetric(payload['socialProfiles'], 'reachEstimate'),
       avgEngagementRate:
           _num(payload['avgEngagementRate']) ?? _num(payload['engagementRate']),
       completedCampaigns:
@@ -225,6 +236,64 @@ class CreatorProfileDetails {
             root['workHighlights'],
         CreatorWorkHighlight.fromJson,
       ),
+    );
+  }
+}
+
+class ProfileViewState {
+  const ProfileViewState({
+    required this.totalViews,
+    required this.uniqueViewers,
+    required this.repeatViewers,
+    required this.uniqueViewersToday,
+    required this.uniqueViewersLast7Days,
+    required this.uniqueViewersLast30Days,
+  });
+
+  final int totalViews;
+  final int uniqueViewers;
+  final int repeatViewers;
+  final int uniqueViewersToday;
+  final int uniqueViewersLast7Days;
+  final int uniqueViewersLast30Days;
+
+  factory ProfileViewState.fromJson(Map<String, dynamic> json) {
+    final root = _unwrapData(json) ?? json;
+    final payload = _record(root['profileViewState']) ?? root;
+    return ProfileViewState(
+      totalViews:
+          _intOrNull(payload['totalViews']) ??
+          _intOrNull(root['profileViews']) ??
+          _intOrNull(root['profileViewCount']) ??
+          _intOrNull(root['totalProfileViews']) ??
+          0,
+      uniqueViewers: _intOrNull(payload['uniqueViewers']) ?? 0,
+      repeatViewers: _intOrNull(payload['repeatViewers']) ?? 0,
+      uniqueViewersToday: _intOrNull(payload['uniqueViewersToday']) ?? 0,
+      uniqueViewersLast7Days:
+          _intOrNull(payload['uniqueViewersLast7Days']) ?? 0,
+      uniqueViewersLast30Days:
+          _intOrNull(payload['uniqueViewersLast30Days']) ?? 0,
+    );
+  }
+}
+
+class ProfileAccountMetrics {
+  const ProfileAccountMetrics({
+    required this.profileViews,
+    required this.reach,
+  });
+
+  final int profileViews;
+  final num reach;
+
+  factory ProfileAccountMetrics.from({
+    CreatorProfileDetails? profile,
+    ProfileViewState? viewState,
+  }) {
+    return ProfileAccountMetrics(
+      profileViews: viewState?.totalViews ?? 0,
+      reach: profile?.totalReach ?? 0,
     );
   }
 }
@@ -663,6 +732,20 @@ num? _num(Object? value) {
 }
 
 int? _intOrNull(Object? value) => _num(value)?.truncate();
+
+num? _sumSocialMetric(Object? value, String key) {
+  if (value is! List) return null;
+  num total = 0;
+  var found = false;
+  for (final item in value) {
+    final record = _record(item);
+    final metric = _num(record?[key]);
+    if (metric == null) continue;
+    total += metric;
+    found = true;
+  }
+  return found ? total : null;
+}
 
 List<String> _stringList(Object? value) {
   if (value is! List) return const [];

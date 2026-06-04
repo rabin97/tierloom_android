@@ -22,7 +22,13 @@ import 'features/discover/discover_screen.dart';
 import 'features/discover/widgets/discover_header.dart';
 import 'features/messaging/messaging_screen.dart';
 import 'features/notifications/notifications_screen.dart';
+import 'features/profile/data/profile_api_service.dart';
+import 'features/profile/data/profile_models.dart';
 import 'features/profile/profile_screen.dart';
+import 'features/settings/screens/settings_screen.dart';
+import 'features/wallet/data/wallet_api_service.dart';
+import 'features/wallet/data/wallet_models.dart';
+import 'features/wallet/screens/wallet_screen.dart';
 import 'features/workspace/utils/workspace_helpers.dart';
 import 'features/workspace/workspace_screen.dart';
 
@@ -223,7 +229,6 @@ class _TierloomShellState extends State<TierloomShell> {
       drawer: _ProfileMenuDrawer(
         activeDestination: _activeProfileDestination,
         onDestinationSelected: _handleProfileMenuSelection,
-        onSignOut: _handleSignOut,
       ),
       body: _body,
       bottomNavigationBar: ClipRect(
@@ -243,9 +248,11 @@ class _TierloomShellState extends State<TierloomShell> {
   }
 
   bool get _shouldShowBottomNavigation =>
-      _selectedIndex != 0 ||
-      _menuDestination != null ||
-      _isDiscoverChromeVisible;
+      _menuDestination == _ProfileMenuDestination.wallet
+      ? false
+      : _selectedIndex != 0 ||
+            _menuDestination != null ||
+            _isDiscoverChromeVisible;
 
   _ProfileMenuDestination get _activeProfileDestination {
     if (_menuDestination != null) {
@@ -269,15 +276,6 @@ class _TierloomShellState extends State<TierloomShell> {
       _menuDestination = destination;
       _isDiscoverChromeVisible = true;
     });
-  }
-
-  void _handleSignOut() {
-    Navigator.of(context).pop();
-    authSessionStore.clear();
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
-      (route) => false,
-    );
   }
 
   Widget _pageForIndex(int index) {
@@ -345,86 +343,112 @@ class _TierloomShellState extends State<TierloomShell> {
     if (destination == _ProfileMenuDestination.profile) {
       return const ProfileScreen();
     }
+    if (destination == _ProfileMenuDestination.wallet) {
+      return WalletScreen(
+        onBack: () => setState(() => _menuDestination = null),
+      );
+    }
+    if (destination == _ProfileMenuDestination.settings) {
+      return SettingsScreen(
+        themeController: themeProvider,
+        onBack: () => setState(() => _menuDestination = null),
+        onOpenProfile: () =>
+            setState(() => _menuDestination = _ProfileMenuDestination.profile),
+        onOpenWallet: () =>
+            setState(() => _menuDestination = _ProfileMenuDestination.wallet),
+        onSignedOut: _openLoginAfterSessionEnd,
+      );
+    }
     return _ProfileMenuPage(destination: destination);
+  }
+
+  void _openLoginAfterSessionEnd() {
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
+      (route) => false,
+    );
   }
 }
 
-enum _ProfileMenuDestination {
-  none,
-  profile,
-  wallet,
-  settings,
-  premium,
-  help,
-  privacy,
-}
+enum _ProfileMenuDestination { none, profile, wallet, settings }
 
-class _ProfileMenuItemData {
-  const _ProfileMenuItemData({
-    required this.destination,
-    required this.label,
-    required this.icon,
-  });
-
-  final _ProfileMenuDestination destination;
-  final String label;
-  final IconData icon;
-}
-
-const _profileMenuItems = [
-  _ProfileMenuItemData(
-    destination: _ProfileMenuDestination.profile,
-    label: 'View profile',
-    icon: Icons.person_outline_rounded,
-  ),
-  _ProfileMenuItemData(
-    destination: _ProfileMenuDestination.wallet,
-    label: 'Wallet',
-    icon: Icons.account_balance_wallet_outlined,
-  ),
-  _ProfileMenuItemData(
-    destination: _ProfileMenuDestination.settings,
-    label: 'Settings & Privacy',
-    icon: Icons.settings_outlined,
-  ),
-  _ProfileMenuItemData(
-    destination: _ProfileMenuDestination.premium,
-    label: 'Premium Subscription',
-    icon: Icons.workspace_premium_outlined,
-  ),
-  _ProfileMenuItemData(
-    destination: _ProfileMenuDestination.help,
-    label: 'Help Center',
-    icon: Icons.help_outline_rounded,
-  ),
-  _ProfileMenuItemData(
-    destination: _ProfileMenuDestination.privacy,
-    label: 'Privacy Policy',
-    icon: Icons.privacy_tip_outlined,
-  ),
-];
-
-class _ProfileMenuDrawer extends StatelessWidget {
+class _ProfileMenuDrawer extends StatefulWidget {
   const _ProfileMenuDrawer({
     required this.activeDestination,
     required this.onDestinationSelected,
-    required this.onSignOut,
   });
 
   final _ProfileMenuDestination activeDestination;
   final ValueChanged<_ProfileMenuDestination> onDestinationSelected;
-  final VoidCallback onSignOut;
+
+  @override
+  State<_ProfileMenuDrawer> createState() => _ProfileMenuDrawerState();
+}
+
+class _ProfileMenuDrawerState extends State<_ProfileMenuDrawer> {
+  late final ProfileRepository _profileRepository;
+  late final ProfileAccountMetricsRepository _metricsRepository;
+  late final WalletRepository _walletRepository;
+  late final Future<_AccountMenuData> _accountFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _profileRepository = ProfileApiService();
+    _metricsRepository = ProfileAccountMetricsApiService();
+    _walletRepository = WalletApiService();
+    _accountFuture = _loadAccountData();
+  }
+
+  @override
+  void dispose() {
+    _profileRepository.close();
+    _metricsRepository.close();
+    _walletRepository.close();
+    super.dispose();
+  }
+
+  Future<_AccountMenuData> _loadAccountData() async {
+    final results = await Future.wait<Object?>([
+      _loadProfile(),
+      _loadProfileViewState(),
+      _loadWallet(),
+    ]);
+
+    return _AccountMenuData(
+      profile: results[0] as CreatorProfileDetails?,
+      viewState: results[1] as ProfileViewState?,
+      wallet: results[2] as WalletRecord?,
+    );
+  }
+
+  Future<CreatorProfileDetails?> _loadProfile() async {
+    try {
+      return await _profileRepository.fetchCurrentCreatorProfile();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<ProfileViewState?> _loadProfileViewState() async {
+    try {
+      return await _metricsRepository.fetchCurrentProfileViewState();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<WalletRecord?> _loadWallet() async {
+    try {
+      return await _walletRepository.fetchWallet();
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final user = authSessionStore.user;
-    final isPremium = user?.subscriptionTier == SubscriptionTier.premium;
-    final name = _displayNameFor(user);
-    final roleLabel = _roleLabelFor(user?.systemRole);
-    final subtitle = [
-      if (name.isNotEmpty) name,
-      roleLabel,
-    ].where((value) => value.isNotEmpty).join(' · ');
     final width = math.min(MediaQuery.sizeOf(context).width * 0.86, 430.0);
     final brightness = Theme.of(context).brightness;
     final isDark = brightness == Brightness.dark;
@@ -434,101 +458,316 @@ class _ProfileMenuDrawer extends StatelessWidget {
     final text = isDark ? AppColors.textPrimaryDark : const Color(0xFF0F172A);
     final muted = isDark ? AppColors.textTertiaryDark : const Color(0xFF64748B);
 
-    return Drawer(
-      width: width,
-      backgroundColor: chrome,
-      elevation: 0,
-      shape: const RoundedRectangleBorder(),
-      child: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            Container(
-              height: 102,
-              padding: const EdgeInsets.fromLTRB(28, 18, 22, 18),
-              decoration: BoxDecoration(
-                color: chrome,
-                border: Border(bottom: BorderSide(color: border)),
-              ),
-              child: Row(
-                children: [
-                  Image.asset(
-                    'assets/brand/tierloom-mark.png',
-                    width: 50,
-                    height: 50,
-                    errorBuilder: (_, _, _) => const SizedBox(width: 50),
+    return FutureBuilder<_AccountMenuData>(
+      future: _accountFuture,
+      builder: (context, snapshot) {
+        final account = snapshot.data;
+        final profile = account?.profile;
+        final metrics = ProfileAccountMetrics.from(
+          profile: profile,
+          viewState: account?.viewState,
+        );
+        final isLoading = snapshot.connectionState == ConnectionState.waiting;
+        final name = _displayNameFor(user, profile: profile);
+        final username = _drawerUsernameFor(user, profile);
+        final bio = _drawerBioFor(user, profile);
+        final avatar = _avatarImageFor(user, profile);
+        final walletSubtitle = _walletPreviewText(account?.wallet, isLoading);
+
+        return Drawer(
+          width: width,
+          backgroundColor: chrome,
+          elevation: 0,
+          shape: const RoundedRectangleBorder(),
+          child: SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                Container(
+                  padding: const EdgeInsets.fromLTRB(22, 10, 12, 10),
+                  decoration: BoxDecoration(
+                    color: chrome,
+                    border: Border(bottom: BorderSide(color: border)),
                   ),
-                  const SizedBox(width: 22),
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Tierloom',
-                          style: AppTextStyles.headlineSmall.copyWith(
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Account',
+                          style: AppTextStyles.titleLarge.copyWith(
                             color: text,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w800,
                             letterSpacing: 0,
-                            height: 1.08,
                           ),
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          subtitle.isEmpty
-                              ? 'Creator commerce workspace'
-                              : subtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.bodyLarge.copyWith(
-                            color: muted,
-                            letterSpacing: 0,
-                            height: 1.2,
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        tooltip: 'Close menu',
+                        icon: Icon(Icons.close_rounded, color: muted, size: 28),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: ColoredBox(
+                    color: surface,
+                    child: Column(
+                      children: [
+                        Expanded(
+                          child: ListView(
+                            padding: const EdgeInsets.fromLTRB(18, 18, 18, 24),
+                            children: [
+                              _ProfileSummaryCard(
+                                name: name.isEmpty ? 'Tierloom account' : name,
+                                username: username,
+                                bio: bio,
+                                avatar: avatar,
+                                initials: _initialsFor(user, profile: profile),
+                                border: border,
+                                surface: chrome,
+                                text: text,
+                                muted: muted,
+                                isLoading: isLoading,
+                                onTap: () => widget.onDestinationSelected(
+                                  _ProfileMenuDestination.profile,
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              _ProfileStatsCard(
+                                border: border,
+                                surface: chrome,
+                                muted: muted,
+                                text: text,
+                                metrics: metrics,
+                                isLoading: isLoading,
+                              ),
+                              const SizedBox(height: 18),
+                              _ProfileActionTile(
+                                title: 'Wallet',
+                                subtitle: walletSubtitle,
+                                icon: Icons.account_balance_wallet_outlined,
+                                active:
+                                    widget.activeDestination ==
+                                    _ProfileMenuDestination.wallet,
+                                border: border,
+                                surface: chrome,
+                                text: text,
+                                muted: muted,
+                                accent: AppColors.secondary,
+                                onTap: () => widget.onDestinationSelected(
+                                  _ProfileMenuDestination.wallet,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        _BottomSettingsOption(
+                          border: border,
+                          active:
+                              widget.activeDestination ==
+                              _ProfileMenuDestination.settings,
+                          text: text,
+                          muted: muted,
+                          onTap: () => widget.onDestinationSelected(
+                            _ProfileMenuDestination.settings,
                           ),
                         ),
                       ],
                     ),
                   ),
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    tooltip: 'Close menu',
-                    icon: Icon(Icons.close_rounded, color: muted, size: 28),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
-            Expanded(
-              child: ColoredBox(
-                color: surface,
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(28, 18, 28, 24),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _AccountMenuData {
+  const _AccountMenuData({
+    required this.profile,
+    required this.viewState,
+    required this.wallet,
+  });
+
+  final CreatorProfileDetails? profile;
+  final ProfileViewState? viewState;
+  final WalletRecord? wallet;
+}
+
+class _ProfileSummaryCard extends StatelessWidget {
+  const _ProfileSummaryCard({
+    required this.name,
+    required this.username,
+    required this.bio,
+    required this.avatar,
+    required this.initials,
+    required this.border,
+    required this.surface,
+    required this.text,
+    required this.muted,
+    required this.isLoading,
+    required this.onTap,
+  });
+
+  final String name;
+  final String username;
+  final String bio;
+  final ImageProvider? avatar;
+  final String initials;
+  final Color border;
+  final Color surface;
+  final Color text;
+  final Color muted;
+  final bool isLoading;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: surface,
+      borderRadius: BorderRadius.circular(8),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 16, 14, 16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: border),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CircleAvatar(
+                radius: 31,
+                backgroundColor: AppColors.secondary,
+                backgroundImage: avatar,
+                child: avatar == null
+                    ? Text(
+                        initials,
+                        style: AppTextStyles.titleMedium.copyWith(
+                          color: const Color(0xFF08111C),
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0,
+                        ),
+                      )
+                    : null,
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (!isPremium) ...[
-                      _PremiumUpgradeCard(
-                        onTap: () => onDestinationSelected(
-                          _ProfileMenuDestination.premium,
+                    Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.titleLarge.copyWith(
+                        color: text,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0,
+                        height: 1.15,
+                      ),
+                    ),
+                    if (username.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        username,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.bodyMedium.copyWith(
+                          color: muted,
+                          letterSpacing: 0,
+                          height: 1.2,
                         ),
                       ),
-                      const SizedBox(height: 26),
                     ],
-                    for (final item in _profileMenuItems)
-                      _ProfileMenuRow(
-                        item: item,
-                        active: activeDestination == item.destination,
-                        onTap: () => onDestinationSelected(item.destination),
+                    const SizedBox(height: 8),
+                    Text(
+                      bio.isNotEmpty
+                          ? bio
+                          : isLoading
+                          ? 'Loading profile bio...'
+                          : 'Add a bio to introduce your profile.',
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.bodyMedium.copyWith(
+                        color: muted.withValues(alpha: 0.9),
+                        letterSpacing: 0,
+                        height: 1.3,
                       ),
+                    ),
                   ],
                 ),
               ),
-            ),
-            Container(
-              padding: const EdgeInsets.fromLTRB(28, 18, 28, 24),
-              decoration: BoxDecoration(
-                color: chrome,
-                border: Border(top: BorderSide(color: border)),
+              const SizedBox(width: 8),
+              Icon(Icons.chevron_right_rounded, color: muted, size: 24),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProfileStatsCard extends StatelessWidget {
+  const _ProfileStatsCard({
+    required this.border,
+    required this.surface,
+    required this.muted,
+    required this.text,
+    required this.metrics,
+    required this.isLoading,
+  });
+
+  final Color border;
+  final Color surface;
+  final Color muted;
+  final Color text;
+  final ProfileAccountMetrics metrics;
+  final bool isLoading;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = [
+      _ProfileStatData(
+        label: 'Profile Views',
+        value: _formatMetric(metrics.profileViews),
+        color: text,
+      ),
+      _ProfileStatData(
+        label: 'Creator Reach',
+        value: _formatMetric(metrics.reach),
+        color: text,
+      ),
+    ];
+
+    return Container(
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: IntrinsicHeight(
+        child: Row(
+          children: [
+            for (var index = 0; index < items.length; index++) ...[
+              Expanded(
+                child: _ProfileStat(
+                  label: items[index].label,
+                  value: isLoading ? '--' : items[index].value,
+                  valueColor: items[index].color,
+                  muted: muted,
+                ),
               ),
-              child: _SignOutRow(onTap: onSignOut),
-            ),
+              if (index != items.length - 1)
+                VerticalDivider(width: 1, color: border),
+            ],
           ],
         ),
       ),
@@ -536,67 +775,148 @@ class _ProfileMenuDrawer extends StatelessWidget {
   }
 }
 
-class _PremiumUpgradeCard extends StatelessWidget {
-  const _PremiumUpgradeCard({required this.onTap});
+class _ProfileStatData {
+  const _ProfileStatData({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
 
+  final String label;
+  final String value;
+  final Color color;
+}
+
+class _ProfileStat extends StatelessWidget {
+  const _ProfileStat({
+    required this.label,
+    required this.value,
+    required this.valueColor,
+    required this.muted,
+  });
+
+  final String label;
+  final String value;
+  final Color valueColor;
+  final Color muted;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+      child: Column(
+        children: [
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: AppTextStyles.bodyMedium.copyWith(
+              color: muted,
+              letterSpacing: 0,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            value,
+            textAlign: TextAlign.center,
+            style: AppTextStyles.titleMedium.copyWith(
+              color: valueColor,
+              fontWeight: FontWeight.w900,
+              letterSpacing: 0,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProfileActionTile extends StatelessWidget {
+  const _ProfileActionTile({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.active,
+    required this.border,
+    required this.surface,
+    required this.text,
+    required this.muted,
+    required this.accent,
+    required this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final bool active;
+  final Color border;
+  final Color surface;
+  final Color text;
+  final Color muted;
+  final Color accent;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final activeBg = accent.withValues(alpha: 0.1);
+
     return Material(
-      color: const Color(0xFFEFFDFD),
-      borderRadius: BorderRadius.circular(22),
+      color: active ? activeBg : surface,
+      borderRadius: BorderRadius.circular(8),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(22),
         child: Container(
-          padding: const EdgeInsets.fromLTRB(18, 19, 18, 19),
+          padding: const EdgeInsets.fromLTRB(16, 15, 14, 15),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: const Color(0xFF67E8F9)),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: active ? accent : border),
           ),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                width: 48,
-                height: 48,
+                width: 44,
+                height: 44,
                 decoration: BoxDecoration(
-                  color: const Color(0xFF0891B2),
-                  borderRadius: BorderRadius.circular(16),
+                  color: activeBg,
+                  borderRadius: BorderRadius.circular(8),
                 ),
-                child: const Icon(
-                  Icons.workspace_premium_outlined,
-                  color: AppColors.white,
-                  size: 25,
-                ),
+                child: Icon(icon, size: 23, color: active ? accent : muted),
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Upgrade to Premium',
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: AppTextStyles.titleMedium.copyWith(
-                        color: const Color(0xFF0F172A),
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
+                        color: text,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0,
+                        height: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      subtitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.bodySmall.copyWith(
+                        color: muted,
                         letterSpacing: 0,
                         height: 1.25,
                       ),
                     ),
-                    const SizedBox(height: 5),
-                    Text(
-                      'Advanced targeting, richer analytics, and priority tools.',
-                      style: AppTextStyles.bodyLarge.copyWith(
-                        color: const Color(0xFF475569),
-                        letterSpacing: 0,
-                        height: 1.55,
-                      ),
-                    ),
                   ],
                 ),
+              ),
+              const SizedBox(width: 8),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: active ? accent : muted,
+                size: 26,
               ),
             ],
           ),
@@ -606,90 +926,60 @@ class _PremiumUpgradeCard extends StatelessWidget {
   }
 }
 
-class _ProfileMenuRow extends StatelessWidget {
-  const _ProfileMenuRow({
-    required this.item,
+class _BottomSettingsOption extends StatelessWidget {
+  const _BottomSettingsOption({
+    required this.border,
     required this.active,
+    required this.text,
+    required this.muted,
     required this.onTap,
   });
 
-  final _ProfileMenuItemData item;
+  final Color border;
   final bool active;
+  final Color text;
+  final Color muted;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final color = isDark
-        ? AppColors.textSecondaryDark
-        : const Color(0xFF42526E);
-    final activeBg = isDark ? const Color(0x14FFFFFF) : const Color(0xFFEFF6FF);
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Material(
-        color: active ? activeBg : AppColors.transparent,
-        borderRadius: BorderRadius.circular(8),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(8),
-          child: SizedBox(
-            height: 36,
-            child: Row(
-              children: [
-                const SizedBox(width: 18),
-                Icon(item.icon, size: 22, color: color),
-                const SizedBox(width: 18),
-                Expanded(
-                  child: Text(
-                    item.label,
-                    style: AppTextStyles.bodyLarge.copyWith(
-                      color: color,
-                      fontWeight: FontWeight.w500,
-                      letterSpacing: 0,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    final accent = AppColors.primary;
+    final bottomPadding = math.max(
+      16.0,
+      MediaQuery.paddingOf(context).bottom + 10,
     );
-  }
-}
-
-class _SignOutRow extends StatelessWidget {
-  const _SignOutRow({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = Theme.of(context).brightness == Brightness.dark
-        ? AppColors.textSecondaryDark
-        : const Color(0xFF42526E);
 
     return Material(
       color: AppColors.transparent,
-      borderRadius: BorderRadius.circular(8),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
-        child: SizedBox(
-          height: 40,
+        child: Container(
+          padding: EdgeInsets.fromLTRB(24, 14, 18, bottomPadding),
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: border)),
+          ),
           child: Row(
             children: [
-              const SizedBox(width: 18),
-              Icon(Icons.logout_rounded, size: 22, color: color),
-              const SizedBox(width: 18),
-              Text(
-                'Sign out',
-                style: AppTextStyles.bodyLarge.copyWith(
-                  color: color,
-                  fontWeight: FontWeight.w500,
-                  letterSpacing: 0,
+              Icon(
+                Icons.settings_outlined,
+                color: active ? accent : muted,
+                size: 23,
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  'Settings',
+                  style: AppTextStyles.bodyLarge.copyWith(
+                    color: active ? accent : text,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0,
+                  ),
                 ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: active ? accent : muted,
+                size: 26,
               ),
             ],
           ),
@@ -780,31 +1070,10 @@ class _ProfileMenuPageMeta {
         );
       case _ProfileMenuDestination.settings:
         return const _ProfileMenuPageMeta(
-          title: 'Settings & Privacy',
+          title: 'Settings',
           body:
               'Manage account preferences, sign-in security, notifications, and privacy controls.',
           icon: Icons.settings_outlined,
-        );
-      case _ProfileMenuDestination.premium:
-        return const _ProfileMenuPageMeta(
-          title: 'Premium Subscription',
-          body:
-              'Upgrade to unlock advanced targeting, richer analytics, and priority creator tools.',
-          icon: Icons.workspace_premium_outlined,
-        );
-      case _ProfileMenuDestination.help:
-        return const _ProfileMenuPageMeta(
-          title: 'Help Center',
-          body:
-              'Find product guidance, campaign workflow answers, and support resources.',
-          icon: Icons.help_outline_rounded,
-        );
-      case _ProfileMenuDestination.privacy:
-        return const _ProfileMenuPageMeta(
-          title: 'Privacy Policy',
-          body:
-              'Review how Tierloom handles account data, profile information, and platform privacy.',
-          icon: Icons.privacy_tip_outlined,
         );
       case _ProfileMenuDestination.profile:
       case _ProfileMenuDestination.none:
@@ -817,7 +1086,9 @@ class _ProfileMenuPageMeta {
   }
 }
 
-String _displayNameFor(AuthUser? user) {
+String _displayNameFor(AuthUser? user, {CreatorProfileDetails? profile}) {
+  final profileName = profile?.displayName?.trim() ?? '';
+  if (profileName.isNotEmpty) return profileName;
   final displayName = user?.displayName.trim() ?? '';
   if (displayName.isNotEmpty) return displayName;
   final username = user?.username.trim() ?? '';
@@ -825,20 +1096,78 @@ String _displayNameFor(AuthUser? user) {
   return '';
 }
 
-String _roleLabelFor(SystemRole? role) {
-  switch (role) {
-    case SystemRole.brand:
-      return 'Brand';
-    case SystemRole.agency:
-      return 'Agency';
-    case SystemRole.admin:
-      return 'Admin';
-    case SystemRole.moderator:
-      return 'Moderator';
-    case SystemRole.creator:
-    case null:
-      return 'Creator';
+ImageProvider? _avatarImageFor(AuthUser? user, CreatorProfileDetails? profile) {
+  final url = profile?.avatarUrl?.trim().isNotEmpty == true
+      ? profile!.avatarUrl!.trim()
+      : user?.avatarUrl?.trim();
+  if (url == null || url.isEmpty) return null;
+  return NetworkImage(url);
+}
+
+String _initialsFor(AuthUser? user, {CreatorProfileDetails? profile}) {
+  final name = _displayNameFor(user, profile: profile);
+  if (name.isNotEmpty) {
+    final parts = name.split(RegExp(r'\s+'));
+    return parts.take(2).map((part) => part[0].toUpperCase()).join();
   }
+  final username = user?.username.trim() ?? '';
+  if (username.isNotEmpty) {
+    return username.substring(0, math.min(username.length, 2)).toUpperCase();
+  }
+  return 'TL';
+}
+
+String _drawerBioFor(AuthUser? user, CreatorProfileDetails? profile) {
+  final bio = _cleanDrawerBio(profile?.bio);
+  if (bio.isNotEmpty) return bio;
+  final headline = _cleanDrawerBio(profile?.headline);
+  if (headline.isNotEmpty) return headline;
+  final profileSlug =
+      profile?.username?.trim() ??
+      user?.creatorProfile?.profileSlug?.trim() ??
+      '';
+  if (profileSlug.isNotEmpty) return '@$profileSlug';
+  final username = user?.username.trim() ?? '';
+  if (username.isNotEmpty) return '@$username';
+  return '';
+}
+
+String _drawerUsernameFor(AuthUser? user, CreatorProfileDetails? profile) {
+  final username =
+      profile?.username?.trim() ??
+      user?.creatorProfile?.profileSlug?.trim() ??
+      user?.username.trim() ??
+      '';
+  if (username.isEmpty) return '';
+  return username.startsWith('@') ? username : '@$username';
+}
+
+String _cleanDrawerBio(String? value) {
+  final clean = value
+      ?.replaceAll(RegExp(r'<[^>]+>'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  if (clean == null || clean.isEmpty) return '';
+  if (clean.startsWith('{') || clean.startsWith('[')) return '';
+  return clean;
+}
+
+String _formatMetric(num? value) {
+  final number = value ?? 0;
+  if (number >= 1000000) {
+    return '${(number / 1000000).toStringAsFixed(number >= 10000000 ? 0 : 1)}M';
+  }
+  if (number >= 1000) {
+    return '${(number / 1000).toStringAsFixed(number >= 10000 ? 0 : 1)}K';
+  }
+  return number.truncate().toString();
+}
+
+String _walletPreviewText(WalletRecord? wallet, bool isLoading) {
+  if (wallet == null) {
+    return isLoading ? 'Loading available balance' : 'Balance unavailable';
+  }
+  return 'Available ${formatWalletCurrency(wallet.balance, wallet.currency)}';
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
