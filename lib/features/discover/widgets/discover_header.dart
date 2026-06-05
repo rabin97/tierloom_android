@@ -25,7 +25,7 @@ class DiscoverHeader extends StatelessWidget {
         border: Border(bottom: BorderSide(color: colors.border)),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+        padding: const EdgeInsets.fromLTRB(12, 7, 12, 8),
         child: Row(
           children: [
             Tooltip(
@@ -36,28 +36,34 @@ class DiscoverHeader extends StatelessWidget {
                 child: DiscoverAvatar(
                   name: displayName,
                   imageUrl: avatarUrl,
-                  size: 48,
+                  size: 36,
                   colors: colors,
                 ),
               ),
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: 10),
             Expanded(
               child: Container(
-                height: 48,
+                height: 38,
                 decoration: BoxDecoration(
                   color: colors.searchFill,
                   borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: colors.border),
                 ),
-                padding: const EdgeInsets.symmetric(horizontal: 18),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
                 child: Row(
                   children: [
-                    Icon(Icons.search_rounded, color: colors.textMuted),
-                    const SizedBox(width: 10),
+                    Icon(
+                      Icons.search_rounded,
+                      color: colors.textMuted,
+                      size: 22,
+                    ),
+                    const SizedBox(width: 8),
                     Text(
                       'Search',
                       style: AppTextStyles.bodyLarge.copyWith(
                         color: colors.textMuted,
+                        fontSize: 16,
                         letterSpacing: 0,
                       ),
                     ),
@@ -65,10 +71,12 @@ class DiscoverHeader extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: 8),
             IconButton(
               onPressed: onCreatePost,
               tooltip: 'Post new content',
+              constraints: const BoxConstraints.tightFor(width: 38, height: 38),
+              padding: EdgeInsets.zero,
               icon: Icon(Icons.add_box_outlined, color: colors.textSecondary),
             ),
           ],

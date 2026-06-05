@@ -11,6 +11,7 @@ import 'core/theme/app_colors.dart';
 import 'core/theme/app_spacing.dart';
 import 'core/theme/app_text_styles.dart';
 import 'core/theme/app_theme.dart';
+import 'core/ui/app_text_scale_boundary.dart';
 import 'features/auth/data/auth_models.dart';
 import 'features/auth/data/auth_api_service.dart';
 import 'features/auth/data/auth_session_store.dart';
@@ -115,6 +116,11 @@ class _TierloomAppState extends State<TierloomApp> {
             FlutterQuillLocalizations.delegate,
           ],
           supportedLocales: FlutterQuillLocalizations.supportedLocales,
+          builder: (context, child) {
+            return AppTextScaleBoundary(
+              child: child ?? const SizedBox.shrink(),
+            );
+          },
 
           home: const _AuthBootstrapScreen(),
           routes: {'/home': (_) => const TierloomShell()},

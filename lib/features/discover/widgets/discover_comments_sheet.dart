@@ -664,44 +664,34 @@ class _CommentBody extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 7,
+          runSpacing: 3,
           children: [
-            Expanded(
-              child: Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 7,
-                runSpacing: 3,
-                children: [
-                  Text(
-                    comment.authorName,
-                    style: AppTextStyles.titleSmall.copyWith(
-                      color: colors.textPrimary,
-                      letterSpacing: 0,
-                    ),
-                  ),
-                  if (comment.authorRoleLabel.isNotEmpty)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colors.searchFill,
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: colors.border),
-                      ),
-                      child: Text(
-                        comment.authorRoleLabel,
-                        style: AppTextStyles.labelSmall.copyWith(
-                          color: colors.textMuted,
-                          letterSpacing: 0,
-                        ),
-                      ),
-                    ),
-                ],
+            Text(
+              comment.authorName,
+              style: AppTextStyles.titleSmall.copyWith(
+                color: colors.textPrimary,
+                letterSpacing: 0,
               ),
             ),
+            if (comment.authorRoleLabel.isNotEmpty)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: colors.searchFill,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: colors.border),
+                ),
+                child: Text(
+                  comment.authorRoleLabel,
+                  style: AppTextStyles.labelSmall.copyWith(
+                    color: colors.textMuted,
+                    letterSpacing: 0,
+                  ),
+                ),
+              ),
             Text(
               comment.createdAtLabel,
               style: AppTextStyles.bodySmall.copyWith(
@@ -714,6 +704,7 @@ class _CommentBody extends StatelessWidget {
         const SizedBox(height: 4),
         Text(
           comment.isDeleted ? '[deleted]' : comment.body,
+          softWrap: true,
           style: AppTextStyles.bodyMedium.copyWith(
             color: comment.isDeleted ? colors.textMuted : colors.textSecondary,
             height: 1.45,
@@ -721,7 +712,10 @@ class _CommentBody extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 7),
-        Row(
+        Wrap(
+          spacing: 12,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             InkWell(
               onTap: isLikePending ? null : onLike,
@@ -729,6 +723,7 @@ class _CommentBody extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
                 child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
                       comment.viewerHasLiked
@@ -751,8 +746,7 @@ class _CommentBody extends StatelessWidget {
                 ),
               ),
             ),
-            if (onReply != null && !comment.isDeleted) ...[
-              const SizedBox(width: 12),
+            if (onReply != null && !comment.isDeleted)
               InkWell(
                 onTap: onReply,
                 borderRadius: BorderRadius.circular(999),
@@ -762,6 +756,7 @@ class _CommentBody extends StatelessWidget {
                     vertical: 4,
                   ),
                   child: Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
                         Icons.reply_rounded,
@@ -781,9 +776,7 @@ class _CommentBody extends StatelessWidget {
                   ),
                 ),
               ),
-            ],
-            if (comment.isEdited) ...[
-              const SizedBox(width: 12),
+            if (comment.isEdited)
               Text(
                 'Edited',
                 style: AppTextStyles.labelSmall.copyWith(
@@ -791,7 +784,6 @@ class _CommentBody extends StatelessWidget {
                   letterSpacing: 0,
                 ),
               ),
-            ],
           ],
         ),
       ],

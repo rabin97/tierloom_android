@@ -29,6 +29,7 @@ import 'package:tierloom_android/features/profile/data/profile_models.dart';
 import 'package:tierloom_android/features/profile/profile_screen.dart';
 import 'package:tierloom_android/features/workspace/data/workspace_api_service.dart';
 import 'package:tierloom_android/features/workspace/data/workspace_models.dart';
+import 'package:tierloom_android/core/ui/app_text_scale_boundary.dart';
 import 'package:tierloom_android/features/workspace/workspace_screen.dart';
 import 'package:tierloom_android/main.dart';
 
@@ -120,6 +121,47 @@ void main() {
     expect(find.text('Search'), findsOneWidget);
     expect(find.text('Live creator launch'), findsOneWidget);
     expect(find.text('Ravina Kamboj'), findsOneWidget);
+  });
+
+  testWidgets('Discover feed clamps device text scaling on narrow screens', (
+    WidgetTester tester,
+  ) async {
+    final repository = _FakeDiscoverRepository(actorId: 'creator-2');
+    await tester.binding.setSurfaceSize(const Size(360, 760));
+    addTearDown(() async {
+      await tester.binding.setSurfaceSize(null);
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(360, 760),
+            textScaler: TextScaler.linear(1.8),
+          ),
+          child: AppTextScaleBoundary(
+            child: Scaffold(body: DiscoverScreen(feedRepository: repository)),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      MediaQuery.textScalerOf(
+        tester.element(find.byType(DiscoverScreen)),
+      ).scale(16),
+      16,
+    );
+    expect(find.text('Comment'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('Comment'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Loved the hook here.'), findsOneWidget);
+    expect(find.text('Reply'), findsWidgets);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Discover screen hides and restores chrome on feed scroll', (

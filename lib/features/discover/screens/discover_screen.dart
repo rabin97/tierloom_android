@@ -112,7 +112,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
             );
       if (!mounted) return;
       setState(() {
-        _posts = page.posts;
+        _posts = singlePostId == null ? _communityPosts(page.posts) : page.posts;
         _nextCursor = page.nextCursor;
         _hasMore = page.hasMore;
       });
@@ -517,7 +517,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         final seenIds = _posts.map((post) => post.id).toSet();
         _posts = [
           ..._posts,
-          ...page.posts.where((post) => !seenIds.contains(post.id)),
+          ..._communityPosts(
+            page.posts,
+          ).where((post) => !seenIds.contains(post.id)),
         ];
         _nextCursor = page.nextCursor;
         _hasMore = page.hasMore;
@@ -591,6 +593,12 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       if (!mounted || !_scrollController.hasClients) return;
       _maybeLoadMore();
     });
+  }
+
+  List<DiscoverPost> _communityPosts(List<DiscoverPost> posts) {
+    return posts
+        .where((post) => post.mediaKind != DiscoverMediaKind.video)
+        .toList(growable: false);
   }
 
   @override

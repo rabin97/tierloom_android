@@ -71,7 +71,7 @@ class _DiscoverPostCardState extends State<DiscoverPostCard> {
     return DecoratedBox(
       decoration: BoxDecoration(color: colors.card),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 20, 16, 10),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -88,18 +88,18 @@ class _DiscoverPostCardState extends State<DiscoverPostCard> {
               onOpenPostOptions: widget.onOpenPostOptions,
               onShare: widget.onShare,
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
             if (post.title.isNotEmpty) ...[
               Text(
                 post.title,
                 style: AppTextStyles.titleLarge.copyWith(
                   color: colors.textPrimary,
-                  fontSize: 18,
-                  height: 1.25,
+                  fontSize: 16,
+                  height: 1.3,
                   letterSpacing: 0,
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
             ],
             _TiptapPreview(
               content: post.bodyJson,
@@ -119,66 +119,37 @@ class _DiscoverPostCardState extends State<DiscoverPostCard> {
                 ),
                 child: const Text('...more'),
               ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             _PostMedia(post: post, colors: colors),
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
             _FormatChip(label: post.formatLabel, tone: post.tone),
-            const SizedBox(height: 16),
-            Row(
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 12,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Container(
-                  width: 20,
-                  height: 20,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFF0EA5E9),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.thumb_up_rounded,
-                    color: Colors.white,
-                    size: 12,
-                  ),
+                _EngagementPill(
+                  icon: Icons.thumb_up_rounded,
+                  label: formatCount(widget.likeCount),
+                  colors: colors,
                 ),
-                const SizedBox(width: 8),
-                Text(
-                  formatCount(widget.likeCount),
-                  style: AppTextStyles.bodySmall.copyWith(
-                    color: colors.textMuted,
-                    letterSpacing: 0,
+                if (widget.repostCount > 0)
+                  _EngagementText(
+                    label: '${formatCount(widget.repostCount)} reposts',
+                    colors: colors,
                   ),
-                ),
-                const Spacer(),
-                if (widget.repostCount > 0) ...[
-                  Text(
-                    '${formatCount(widget.repostCount)} reposts',
-                    style: AppTextStyles.bodySmall.copyWith(
-                      color: colors.textMuted,
-                      letterSpacing: 0,
-                    ),
-                  ),
-                  if (widget.commentCount > 0)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 7),
-                      child: Text(
-                        '•',
-                        style: TextStyle(color: colors.textMuted),
-                      ),
-                    ),
-                ],
                 if (widget.commentCount > 0)
-                  Text(
-                    '${formatCount(widget.commentCount)} comments',
-                    style: AppTextStyles.bodySmall.copyWith(
-                      color: colors.textMuted,
-                      letterSpacing: 0,
-                    ),
+                  _EngagementText(
+                    label: '${formatCount(widget.commentCount)} comments',
+                    colors: colors,
                   ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 7),
             Divider(height: 1, color: colors.border),
-            SizedBox(
-              height: 48,
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
               child: Row(
                 children: [
                   _PostAction(
@@ -206,7 +177,7 @@ class _DiscoverPostCardState extends State<DiscoverPostCard> {
                     onTap: widget.onRepost,
                   ),
                   _PostAction(
-                    label: 'Share',
+                    label: 'Send',
                     icon: Icons.send_outlined,
                     colors: colors,
                     onTap: widget.onShare,
@@ -263,12 +234,12 @@ class _PostHeader extends StatelessWidget {
           child: DiscoverAvatar(
             name: post.actorName,
             imageUrl: post.actorAvatarUrl,
-            size: 58,
+            size: 44,
             colors: colors,
             tone: post.tone,
           ),
         ),
-        const SizedBox(width: 14),
+        const SizedBox(width: 10),
         Expanded(
           child: InkWell(
             onTap: onOpenProfile,
@@ -284,19 +255,20 @@ class _PostHeader extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.titleMedium.copyWith(
                       color: colors.textPrimary,
-                      fontSize: 18,
+                      fontSize: 15.5,
+                      height: 1.18,
                       letterSpacing: 0,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 2),
                   Row(
                     children: [
                       Icon(
                         roleIcon(post.role),
                         color: colors.textSecondary,
-                        size: 18,
+                        size: 14,
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 4),
                       Flexible(
                         child: Text(
                           post.actorRoleLabel,
@@ -304,24 +276,28 @@ class _PostHeader extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: AppTextStyles.bodyLarge.copyWith(
                             color: colors.textSecondary,
+                            fontSize: 13.5,
+                            height: 1.2,
                             letterSpacing: 0,
                           ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 2),
                   Row(
                     children: [
                       Text(
                         post.timestampLabel,
                         style: AppTextStyles.bodyMedium.copyWith(
                           color: colors.textMuted,
+                          fontSize: 12.5,
+                          height: 1.2,
                           letterSpacing: 0,
                         ),
                       ),
                       Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 7),
+                        padding: const EdgeInsets.symmetric(horizontal: 5),
                         child: Text(
                           '•',
                           style: TextStyle(color: colors.textMuted),
@@ -330,7 +306,7 @@ class _PostHeader extends StatelessWidget {
                       Icon(
                         Icons.public_rounded,
                         color: colors.textMuted,
-                        size: 15,
+                        size: 13,
                       ),
                     ],
                   ),
@@ -344,19 +320,24 @@ class _PostHeader extends StatelessWidget {
             onPressed: isFollowPending ? null : onToggleFollow,
             icon: isFollowPending
                 ? SizedBox(
-                    width: 16,
-                    height: 16,
+                    width: 14,
+                    height: 14,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
                       color: colors.accent,
                     ),
                   )
-                : const Icon(Icons.add_rounded, size: 20),
+                : const Icon(Icons.add_rounded, size: 18),
             label: const Text('Follow'),
             style: TextButton.styleFrom(
               foregroundColor: AppColors.secondary,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              textStyle: AppTextStyles.titleMedium.copyWith(letterSpacing: 0),
+              minimumSize: const Size(0, 34),
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              textStyle: AppTextStyles.titleSmall.copyWith(
+                fontSize: 14,
+                letterSpacing: 0,
+              ),
             ),
           ),
         IconButton(
@@ -366,10 +347,12 @@ class _PostHeader extends StatelessWidget {
               ? onOpenPostOptions
               : onShare,
           tooltip: canManage ? 'Post options' : 'Share post',
+          constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+          padding: EdgeInsets.zero,
           icon: isDeleting
               ? SizedBox(
-                  width: 18,
-                  height: 18,
+                  width: 16,
+                  height: 16,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
                     color: colors.accent,
@@ -399,8 +382,8 @@ class _TiptapPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final baseStyle = AppTextStyles.bodyLarge.copyWith(
       color: colors.textSecondary,
-      fontSize: 17,
-      height: 1.45,
+      fontSize: 15.5,
+      height: 1.38,
       letterSpacing: 0,
     );
 
@@ -637,6 +620,66 @@ class _FormatChip extends StatelessWidget {
   }
 }
 
+class _EngagementPill extends StatelessWidget {
+  const _EngagementPill({
+    required this.icon,
+    required this.label,
+    required this.colors,
+  });
+
+  final IconData icon;
+  final String label;
+  final DiscoverColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 20,
+          height: 20,
+          decoration: const BoxDecoration(
+            color: Color(0xFF0EA5E9),
+            shape: BoxShape.circle,
+          ),
+          child: Icon(icon, color: Colors.white, size: 12),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppTextStyles.bodySmall.copyWith(
+            color: colors.textMuted,
+            letterSpacing: 0,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _EngagementText extends StatelessWidget {
+  const _EngagementText({required this.label, required this.colors});
+
+  final String label;
+  final DiscoverColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: AppTextStyles.bodySmall.copyWith(
+        color: colors.textMuted,
+        letterSpacing: 0,
+      ),
+    );
+  }
+}
+
 class _PostAction extends StatelessWidget {
   const _PostAction({
     required this.label,
@@ -666,24 +709,33 @@ class _PostAction extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(8),
         onTap: disabled ? null : onTap,
-        child: Center(
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, color: foreground, size: 19),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.labelLarge.copyWith(
-                    color: foreground,
-                    letterSpacing: 0,
-                  ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(icon, color: foreground, size: 20),
+                    const SizedBox(height: 2),
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.labelMedium.copyWith(
+                        color: foreground,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),
