@@ -13,16 +13,12 @@ class CampaignCard extends StatelessWidget {
     super.key,
     required this.campaign,
     required this.colors,
-    required this.isPitching,
     required this.onDetails,
-    required this.onPitch,
   });
 
   final CampaignRecord campaign;
   final CampaignColors colors;
-  final bool isPitching;
   final VoidCallback onDetails;
-  final VoidCallback onPitch;
 
   @override
   Widget build(BuildContext context) {
@@ -150,24 +146,6 @@ class CampaignCard extends StatelessWidget {
                         ),
                       ),
                       child: const Text('View details'),
-                    ),
-                    FilledButton.icon(
-                      onPressed: campaign.hasApplied || isPitching
-                          ? null
-                          : onPitch,
-                      icon: Icon(
-                        campaign.hasApplied
-                            ? Icons.check_circle_rounded
-                            : Icons.send_rounded,
-                        size: 17,
-                      ),
-                      label: Text(
-                        campaign.hasApplied
-                            ? 'Pitch sent'
-                            : isPitching
-                            ? 'Sending'
-                            : 'Pitch',
-                      ),
                     ),
                   ],
                 ),

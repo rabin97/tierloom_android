@@ -27,11 +27,26 @@ import 'package:tierloom_android/features/notifications/notifications_screen.dar
 import 'package:tierloom_android/features/profile/data/profile_api_service.dart';
 import 'package:tierloom_android/features/profile/data/profile_models.dart';
 import 'package:tierloom_android/features/profile/profile_screen.dart';
+import 'package:tierloom_android/features/spotlight/screens/spotlight_screen.dart';
 import 'package:tierloom_android/features/workspace/data/workspace_api_service.dart';
 import 'package:tierloom_android/features/workspace/data/workspace_models.dart';
 import 'package:tierloom_android/core/ui/app_text_scale_boundary.dart';
 import 'package:tierloom_android/features/workspace/workspace_screen.dart';
 import 'package:tierloom_android/main.dart';
+
+const _creatorSession = AuthSession(
+  accessToken: 'access-token',
+  refreshToken: 'refresh-token',
+  user: AuthUser(
+    id: 'user-1',
+    email: 'creator@example.com',
+    username: 'api_creator',
+    firstName: 'API',
+    lastName: 'Creator',
+    systemRole: SystemRole.creator,
+    subscriptionTier: SubscriptionTier.free,
+  ),
+);
 
 void main() {
   const secureStorageChannel = MethodChannel(
@@ -123,6 +138,79 @@ void main() {
     expect(find.text('Ravina Kamboj'), findsOneWidget);
   });
 
+  testWidgets('Discover screen excludes video posts from community feed', (
+    WidgetTester tester,
+  ) async {
+    final repository = _FakeDiscoverRepository(
+      posts: [
+        _testDiscoverPost(id: 'text-1', title: 'Community update'),
+        _testDiscoverPost(
+          id: 'video-1',
+          title: 'Creator spotlight video',
+          mediaKind: DiscoverMediaKind.video,
+          formatLabel: 'UGC Video',
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(home: DiscoverScreen(feedRepository: repository)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Community update'), findsOneWidget);
+    expect(find.text('Creator spotlight video'), findsNothing);
+  });
+
+  testWidgets('Spotlight screen renders short video posts separately', (
+    WidgetTester tester,
+  ) async {
+    final repository = _FakeDiscoverRepository(
+      posts: [
+        _testDiscoverPost(id: 'text-1', title: 'Community update'),
+        _testDiscoverPost(
+          id: 'video-1',
+          title: 'Creator spotlight video',
+          body: 'A vertical portfolio clip for brands.',
+          mediaKind: DiscoverMediaKind.video,
+          formatLabel: 'UGC Video',
+          mediaMeta: 'UGC',
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(home: SpotlightScreen(feedRepository: repository)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Spotlight'), findsOneWidget);
+    expect(find.text('Creator spotlight video'), findsNothing);
+    expect(find.text('A vertical portfolio clip for brands.'), findsOneWidget);
+    expect(find.text('Community update'), findsNothing);
+    expect(find.text('Ravina Kamboj • Original audio'), findsOneWidget);
+  });
+
+  testWidgets('Tierloom shell system back returns to Discover tab first', (
+    WidgetTester tester,
+  ) async {
+    authSessionStore.setSession(_creatorSession);
+
+    await tester.pumpWidget(const MaterialApp(home: TierloomShell()));
+    await tester.pump();
+
+    await tester.tap(find.byIcon(Icons.play_circle_outline_rounded));
+    await tester.pump();
+
+    expect(find.byType(SpotlightScreen), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+
+    expect(find.byType(DiscoverScreen), findsOneWidget);
+    expect(find.byType(SpotlightScreen), findsNothing);
+  });
+
   testWidgets('Discover feed clamps device text scaling on narrow screens', (
     WidgetTester tester,
   ) async {
@@ -204,6 +292,7 @@ void main() {
     WidgetTester tester,
   ) async {
     final repository = _FakeDiscoverRepository();
+    final actionController = DiscoverActionController();
 
     await tester.pumpWidget(
       MaterialApp(
@@ -214,12 +303,17 @@ void main() {
           FlutterQuillLocalizations.delegate,
         ],
         supportedLocales: FlutterQuillLocalizations.supportedLocales,
-        home: Scaffold(body: DiscoverScreen(feedRepository: repository)),
+        home: Scaffold(
+          body: DiscoverScreen(
+            feedRepository: repository,
+            actionController: actionController,
+          ),
+        ),
       ),
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Post new content'));
+    final composerFuture = actionController.openPostComposer();
     await tester.pumpAndSettle();
 
     expect(find.text('New Post'), findsOneWidget);
@@ -232,6 +326,7 @@ void main() {
     );
     await tester.tap(find.text('Post to Discover'));
     await tester.pumpAndSettle();
+    await composerFuture;
 
     expect(repository.createdPostDrafts, hasLength(1));
     expect(repository.createdPostDrafts.single.title, 'Mobile post');
@@ -543,7 +638,8 @@ void main() {
 
     expect(find.text('Campaign feed'), findsOneWidget);
     expect(find.text('GlowLab reel launch'), findsOneWidget);
-    expect(find.text('Pitch'), findsOneWidget);
+    expect(find.text('View details'), findsOneWidget);
+    expect(find.text('Pitch'), findsNothing);
   });
 
   testWidgets('Workspace screen renders brand operations overview', (
@@ -783,6 +879,44 @@ void main() {
       authSessionStore.clear();
     }
   });
+}
+
+DiscoverPost _testDiscoverPost({
+  required String id,
+  required String title,
+  String body = 'A fresh Discover post from the API.',
+  DiscoverMediaKind mediaKind = DiscoverMediaKind.text,
+  String formatLabel = 'Post',
+  String mediaMeta = '',
+}) {
+  return DiscoverPost(
+    id: id,
+    actorId: 'creator-2',
+    role: 'CREATOR',
+    actorName: 'Ravina Kamboj',
+    actorHandle: '@ravina',
+    actorRoleLabel: 'Creator',
+    timestampLabel: 'Just now',
+    tone: DiscoverTone.cyan,
+    formatLabel: formatLabel,
+    title: title,
+    body: body,
+    bodyJson: null,
+    mediaKind: mediaKind,
+    mediaTitle: title,
+    mediaMeta: mediaMeta,
+    mediaAspectRatio: mediaKind == DiscoverMediaKind.video ? '9/16' : '',
+    engagement: const DiscoverEngagement(
+      likes: 3,
+      comments: 1,
+      reposts: 0,
+      shares: 0,
+      signals: 0,
+    ),
+    viewerLiked: false,
+    viewerFollowing: false,
+    viewerReposted: false,
+  );
 }
 
 class _FakeDiscoverRepository implements DiscoverFeedRepository {

@@ -140,7 +140,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 child: DiscoverHeader(colors: DiscoverColors.of(context)),
               ),
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(0, 20, 0, 0),
+                padding: const EdgeInsets.fromLTRB(0, 8, 0, 0),
                 sliver: SliverToBoxAdapter(
                   child: _TriageCard(
                     colors: colors,
@@ -155,7 +155,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               ),
               if (_isLoading)
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(0, 20, 0, 20),
+                  padding: const EdgeInsets.fromLTRB(0, 10, 0, 20),
                   sliver: SliverList.builder(
                     itemCount: 3,
                     itemBuilder: (_, index) =>
@@ -185,7 +185,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 )
               else
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(0, 20, 0, 28),
+                  padding: const EdgeInsets.fromLTRB(0, 10, 0, 28),
                   sliver: SliverList(
                     delegate: SliverChildBuilderDelegate((context, groupIndex) {
                       final group = groups[groupIndex];
@@ -272,39 +272,20 @@ class _TriageCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Text(
-                          'TRIAGE',
-                          style: TextStyle(
-                            color: colors.faint,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 2.4,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        _LivePill(colors: colors),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      '${data.unreadCount} unread',
-                      style: TextStyle(
-                        color: colors.text,
-                        fontSize: 26,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ],
+              Text(
+                'TRIAGE',
+                style: TextStyle(
+                  color: colors.faint,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 2,
                 ),
               ),
+              const SizedBox(width: 8),
+              _LivePill(colors: colors),
+              const Spacer(),
               OutlinedButton.icon(
                 onPressed: data.unreadCount == 0 || isMarkingAllRead
                     ? null
@@ -313,35 +294,53 @@ class _TriageCard extends StatelessWidget {
                   isMarkingAllRead
                       ? Icons.hourglass_empty_rounded
                       : Icons.done_all_rounded,
-                  size: 18,
+                  size: 16,
                 ),
                 label: const Text('Read all'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: colors.text,
                   side: BorderSide(color: colors.border),
                   shape: const StadiumBorder(),
+                  visualDensity: VisualDensity.compact,
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
+                    horizontal: 12,
+                    vertical: 7,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 20),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: filters
-                .map(
-                  (filter) => _FilterChip(
-                    colors: colors,
-                    filter: filter,
-                    selected: activeFilter == filter.value,
-                    onTap: () => onFilterChanged(filter.value),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Text(
+                '${data.unreadCount} unread',
+                style: TextStyle(
+                  color: colors.text,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final filter in filters) ...[
+                        _FilterChip(
+                          colors: colors,
+                          filter: filter,
+                          selected: activeFilter == filter.value,
+                          onTap: () => onFilterChanged(filter.value),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                    ],
                   ),
-                )
-                .toList(),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -389,7 +388,7 @@ class _FilterChip extends StatelessWidget {
                 : colors.border,
           ),
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -405,7 +404,7 @@ class _FilterChip extends StatelessWidget {
               filter.label,
               style: TextStyle(
                 color: selected ? Colors.white : colors.textSecondary,
-                fontSize: 16,
+                fontSize: 12,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -432,7 +431,7 @@ class _NotificationGroupCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 18),
+      padding: const EdgeInsets.only(bottom: 10),
       child: _Surface(
         colors: colors,
         padding: EdgeInsets.zero,
@@ -440,17 +439,17 @@ class _NotificationGroupCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 22, 24, 18),
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
               child: Text(
                 label,
                 style: TextStyle(
                   color: colors.text,
-                  fontSize: 22,
+                  fontSize: 16,
                   fontWeight: FontWeight.w900,
                 ),
               ),
             ),
-            Divider(color: colors.border),
+            Divider(height: 1, color: colors.border),
             for (final item in items)
               _NotificationRow(
                 colors: colors,
@@ -486,7 +485,7 @@ class _NotificationRow extends StatelessWidget {
           color: item.isRead ? Colors.transparent : style.unreadFill,
           border: Border(left: BorderSide(color: style.accent, width: 2)),
         ),
-        padding: const EdgeInsets.fromLTRB(24, 26, 20, 26),
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -494,13 +493,17 @@ class _NotificationRow extends StatelessWidget {
               clipBehavior: Clip.none,
               children: [
                 Container(
-                  width: 58,
-                  height: 58,
+                  width: 38,
+                  height: 38,
                   decoration: BoxDecoration(
                     color: style.iconBg,
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                  child: Icon(_notificationIcon(item), color: style.icon),
+                  child: Icon(
+                    _notificationIcon(item),
+                    color: style.icon,
+                    size: 20,
+                  ),
                 ),
                 if (item.locked)
                   const Positioned(
@@ -518,14 +521,14 @@ class _NotificationRow extends StatelessWidget {
                   ),
               ],
             ),
-            const SizedBox(width: 18),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
+                    spacing: 6,
+                    runSpacing: 5,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       _KindPill(label: item.kindLabel, style: style),
@@ -536,23 +539,27 @@ class _NotificationRow extends StatelessWidget {
                       _TimeLabel(colors: colors, item: item),
                     ],
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 6),
                   Text(
                     item.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: colors.text,
-                      fontSize: 17,
+                      fontSize: 15,
                       fontWeight: FontWeight.w900,
                     ),
                   ),
                   if (item.body != null) ...[
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 4),
                     Text(
                       item.body!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: colors.textSecondary,
-                        fontSize: 16,
-                        height: 1.55,
+                        fontSize: 13,
+                        height: 1.25,
                         letterSpacing: 0,
                       ),
                     ),
@@ -602,12 +609,12 @@ class _KindPill extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: style.badgeBorder),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       child: Text(
         label.toUpperCase(),
         style: TextStyle(
           color: style.icon,
-          fontSize: 12,
+          fontSize: 9,
           fontWeight: FontWeight.w900,
           letterSpacing: 1.4,
         ),
@@ -652,11 +659,11 @@ class _UnreadLabel extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        CircleAvatar(radius: 4, backgroundColor: style.accent),
-        const SizedBox(width: 6),
+        CircleAvatar(radius: 3.5, backgroundColor: style.accent),
+        const SizedBox(width: 5),
         const Text(
           'Unread',
-          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
         ),
       ],
     );
@@ -674,11 +681,11 @@ class _TimeLabel extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(Icons.schedule_rounded, color: colors.faint, size: 16),
-        const SizedBox(width: 5),
+        Icon(Icons.schedule_rounded, color: colors.faint, size: 14),
+        const SizedBox(width: 4),
         Text(
           notificationRelativeTime(item.createdAt),
-          style: TextStyle(color: colors.faint, fontSize: 13),
+          style: TextStyle(color: colors.faint, fontSize: 11),
         ),
       ],
     );
@@ -717,7 +724,7 @@ class _NotificationState extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: colors.text,
-                  fontSize: 22,
+                  fontSize: 18,
                   fontWeight: FontWeight.w900,
                 ),
               ),
@@ -753,27 +760,27 @@ class _NotificationSkeleton extends StatelessWidget {
         child: Row(
           children: [
             Container(
-              width: 58,
-              height: 58,
+              width: 38,
+              height: 38,
               decoration: BoxDecoration(
                 color: colors.searchFill,
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(10),
               ),
             ),
-            const SizedBox(width: 18),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(width: 140, height: 14, color: colors.searchFill),
-                  const SizedBox(height: 14),
+                  Container(width: 140, height: 10, color: colors.searchFill),
+                  const SizedBox(height: 9),
                   Container(
                     width: double.infinity,
-                    height: 18,
+                    height: 12,
                     color: colors.searchFill,
                   ),
-                  const SizedBox(height: 10),
-                  Container(width: 190, height: 14, color: colors.searchFill),
+                  const SizedBox(height: 7),
+                  Container(width: 190, height: 10, color: colors.searchFill),
                 ],
               ),
             ),
@@ -807,7 +814,7 @@ class _Surface extends StatelessWidget {
           ),
         ],
       ),
-      padding: padding ?? const EdgeInsets.all(24),
+      padding: padding ?? const EdgeInsets.all(12),
       child: child,
     );
   }
@@ -826,12 +833,12 @@ class _LivePill extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: colors.green.withValues(alpha: 0.42)),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       child: Text(
         'Live',
         style: TextStyle(
           color: colors.green,
-          fontSize: 13,
+          fontSize: 11,
           fontWeight: FontWeight.w800,
         ),
       ),

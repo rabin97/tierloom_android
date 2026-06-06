@@ -31,7 +31,7 @@ class NotificationSurface extends StatelessWidget {
           ),
         ],
       ),
-      padding: padding ?? const EdgeInsets.all(24),
+      padding: padding ?? const EdgeInsets.all(12),
       child: child,
     );
   }

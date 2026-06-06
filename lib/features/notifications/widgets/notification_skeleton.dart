@@ -17,27 +17,27 @@ class NotificationSkeleton extends StatelessWidget {
         child: Row(
           children: [
             Container(
-              width: 58,
-              height: 58,
+              width: 38,
+              height: 38,
               decoration: BoxDecoration(
                 color: colors.searchFill,
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(10),
               ),
             ),
-            const SizedBox(width: 18),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(width: 140, height: 14, color: colors.searchFill),
-                  const SizedBox(height: 14),
+                  Container(width: 140, height: 10, color: colors.searchFill),
+                  const SizedBox(height: 9),
                   Container(
                     width: double.infinity,
-                    height: 18,
+                    height: 12,
                     color: colors.searchFill,
                   ),
-                  const SizedBox(height: 10),
-                  Container(width: 190, height: 14, color: colors.searchFill),
+                  const SizedBox(height: 7),
+                  Container(width: 190, height: 10, color: colors.searchFill),
                 ],
               ),
             ),

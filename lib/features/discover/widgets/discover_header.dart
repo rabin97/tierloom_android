@@ -6,10 +6,10 @@ import '../utils/discover_colors.dart';
 import 'discover_avatar.dart';
 
 class DiscoverHeader extends StatelessWidget {
-  const DiscoverHeader({super.key, required this.colors, this.onCreatePost});
+  const DiscoverHeader({super.key, required this.colors, this.onOpenInbox});
 
   final DiscoverColors colors;
-  final VoidCallback? onCreatePost;
+  final VoidCallback? onOpenInbox;
 
   @override
   Widget build(BuildContext context) {
@@ -28,6 +28,17 @@ class DiscoverHeader extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(12, 7, 12, 8),
         child: Row(
           children: [
+            IconButton(
+              onPressed: onOpenInbox,
+              tooltip: 'Open inbox',
+              constraints: const BoxConstraints.tightFor(width: 38, height: 38),
+              padding: EdgeInsets.zero,
+              icon: Icon(
+                Icons.chat_bubble_outline_rounded,
+                color: colors.textSecondary,
+              ),
+            ),
+            const SizedBox(width: 6),
             Tooltip(
               message: 'Open user menu',
               child: InkWell(
@@ -70,14 +81,6 @@ class DiscoverHeader extends StatelessWidget {
                   ],
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            IconButton(
-              onPressed: onCreatePost,
-              tooltip: 'Post new content',
-              constraints: const BoxConstraints.tightFor(width: 38, height: 38),
-              padding: EdgeInsets.zero,
-              icon: Icon(Icons.add_box_outlined, color: colors.textSecondary),
             ),
           ],
         ),

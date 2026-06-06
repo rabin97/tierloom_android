@@ -354,6 +354,7 @@ class _InboxTopBar extends StatelessWidget {
                     'Messages',
                     style: AppTextStyles.headlineSmall.copyWith(
                       color: colors.textPrimary,
+                      fontSize: 18,
                       letterSpacing: 0,
                     ),
                   ),

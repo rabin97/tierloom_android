@@ -17,19 +17,45 @@ import '../widgets/discover_comments_sheet.dart';
 import '../widgets/discover_post_card.dart';
 import '../widgets/discover_post_composer_sheet.dart';
 
+class DiscoverActionController {
+  Future<void> Function()? _openPostComposer;
+
+  Future<void> openPostComposer() async {
+    await _openPostComposer?.call();
+  }
+
+  void dispose() {
+    _detach();
+  }
+
+  void _attach(Future<void> Function() openPostComposer) {
+    _openPostComposer = openPostComposer;
+  }
+
+  void _detach() {
+    _openPostComposer = null;
+  }
+}
+
 class DiscoverScreen extends StatefulWidget {
   const DiscoverScreen({
     super.key,
     DiscoverFeedRepository? feedRepository,
     String? singlePostId,
     ValueChanged<bool>? onChromeVisibilityChanged,
+    DiscoverActionController? actionController,
+    VoidCallback? onOpenInbox,
   }) : _feedRepository = feedRepository,
        _singlePostId = singlePostId,
-       _onChromeVisibilityChanged = onChromeVisibilityChanged;
+       _onChromeVisibilityChanged = onChromeVisibilityChanged,
+       _actionController = actionController,
+       _onOpenInbox = onOpenInbox;
 
   final DiscoverFeedRepository? _feedRepository;
   final String? _singlePostId;
   final ValueChanged<bool>? _onChromeVisibilityChanged;
+  final DiscoverActionController? _actionController;
+  final VoidCallback? _onOpenInbox;
 
   @override
   State<DiscoverScreen> createState() => _DiscoverScreenState();
@@ -71,12 +97,17 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     _feedRepository = widget._feedRepository ?? DiscoverApiService();
     _ownsRepository = widget._feedRepository == null;
     _scrollController.addListener(_handleFeedScroll);
+    widget._actionController?._attach(_openPostComposer);
     _loadFirstPage();
   }
 
   @override
   void didUpdateWidget(covariant DiscoverScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget._actionController != widget._actionController) {
+      oldWidget._actionController?._detach();
+      widget._actionController?._attach(_openPostComposer);
+    }
     if (oldWidget._singlePostId != widget._singlePostId) {
       _posts = const [];
       _nextCursor = null;
@@ -89,6 +120,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
   @override
   void dispose() {
+    widget._actionController?._detach();
     _scrollController.removeListener(_handleFeedScroll);
     _scrollController.dispose();
     if (_ownsRepository) _feedRepository.close();
@@ -112,7 +144,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
             );
       if (!mounted) return;
       setState(() {
-        _posts = singlePostId == null ? _communityPosts(page.posts) : page.posts;
+        _posts = singlePostId == null
+            ? _communityPosts(page.posts)
+            : page.posts;
         _nextCursor = page.nextCursor;
         _hasMore = page.hasMore;
       });
@@ -619,7 +653,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                 curve: Curves.easeOutCubic,
                 child: DiscoverHeader(
                   colors: colors,
-                  onCreatePost: _openPostComposer,
+                  onOpenInbox: widget._onOpenInbox,
                 ),
               ),
             ),

@@ -376,7 +376,7 @@ class _WorkspaceMobileHeader extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.titleLarge.copyWith(
                       color: colors.textPrimary,
-                      fontSize: isCampaignBoard ? 28 : 21,
+                      fontSize: isCampaignBoard ? 20 : 18,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 0,
                     ),

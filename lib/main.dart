@@ -27,6 +27,7 @@ import 'features/profile/data/profile_api_service.dart';
 import 'features/profile/data/profile_models.dart';
 import 'features/profile/profile_screen.dart';
 import 'features/settings/screens/settings_screen.dart';
+import 'features/spotlight/screens/spotlight_screen.dart';
 import 'features/wallet/data/wallet_api_service.dart';
 import 'features/wallet/data/wallet_models.dart';
 import 'features/wallet/screens/wallet_screen.dart';
@@ -214,9 +215,11 @@ class TierloomShell extends StatefulWidget {
 
 class _TierloomShellState extends State<TierloomShell> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
+  final _discoverActionController = DiscoverActionController();
   int _selectedIndex = 0;
   _ProfileMenuDestination? _menuDestination;
   String? _discoverPostId;
+  bool _isInboxOpen = false;
   bool _isDiscoverChromeVisible = true;
 
   @override
@@ -226,31 +229,111 @@ class _TierloomShellState extends State<TierloomShell> {
   }
 
   @override
+  void dispose() {
+    _discoverActionController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final destinations = _destinationsFor(authSessionStore.user);
+    final isSpotlightActive = _selectedIndex == 1 && _menuDestination == null;
 
-    return Scaffold(
-      key: _scaffoldKey,
-      appBar: null,
-      drawer: _ProfileMenuDrawer(
-        activeDestination: _activeProfileDestination,
-        onDestinationSelected: _handleProfileMenuSelection,
-      ),
-      body: _body,
-      bottomNavigationBar: ClipRect(
-        child: AnimatedAlign(
-          alignment: Alignment.topCenter,
-          heightFactor: _shouldShowBottomNavigation ? 1 : 0,
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
-          child: NavigationBar(
-            selectedIndex: _selectedIndex,
-            onDestinationSelected: _handleBottomDestinationSelected,
-            destinations: destinations,
+    return PopScope<void>(
+      canPop: !_hasShellBackTarget,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        _handleShellBack();
+      },
+      child: Scaffold(
+        key: _scaffoldKey,
+        appBar: null,
+        drawer: _ProfileMenuDrawer(
+          activeDestination: _activeProfileDestination,
+          onDestinationSelected: _handleProfileMenuSelection,
+        ),
+        body: _body,
+        floatingActionButton: _shouldShowBottomNavigation
+            ? FloatingActionButton(
+                onPressed: _openCreatePostComposer,
+                tooltip: 'Post new content',
+                backgroundColor: const Color(0xFF20C7D9),
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: const CircleBorder(),
+                child: const Icon(Icons.add_rounded, size: 32),
+              )
+            : null,
+        floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
+        bottomNavigationBar: ClipRect(
+          child: AnimatedAlign(
+            alignment: Alignment.topCenter,
+            heightFactor: _shouldShowBottomNavigation ? 1 : 0,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            child: NavigationBarTheme(
+              data: isSpotlightActive
+                  ? NavigationBarThemeData(
+                      backgroundColor: Colors.black,
+                      indicatorColor: Colors.white.withValues(alpha: 0.14),
+                      iconTheme: WidgetStateProperty.resolveWith(
+                        (states) => IconThemeData(
+                          color: states.contains(WidgetState.selected)
+                              ? Colors.white
+                              : Colors.white70,
+                        ),
+                      ),
+                      labelTextStyle: WidgetStateProperty.resolveWith(
+                        (states) => AppTextStyles.labelSmall.copyWith(
+                          color: states.contains(WidgetState.selected)
+                              ? Colors.white
+                              : Colors.white70,
+                          letterSpacing: 0,
+                        ),
+                      ),
+                    )
+                  : const NavigationBarThemeData(),
+              child: NavigationBar(
+                selectedIndex: _selectedIndex,
+                onDestinationSelected: _handleBottomDestinationSelected,
+                labelBehavior: NavigationDestinationLabelBehavior.alwaysHide,
+                destinations: destinations,
+              ),
+            ),
           ),
         ),
       ),
     );
+  }
+
+  bool get _hasShellBackTarget =>
+      _menuDestination != null ||
+      _isInboxOpen ||
+      _discoverPostId != null ||
+      _selectedIndex != 0;
+
+  void _handleShellBack() {
+    if (_isInboxOpen) {
+      setState(() => _isInboxOpen = false);
+      return;
+    }
+
+    if (_menuDestination != null) {
+      setState(() => _menuDestination = null);
+      return;
+    }
+
+    if (_discoverPostId != null) {
+      setState(() => _discoverPostId = null);
+      return;
+    }
+
+    if (_selectedIndex != 0) {
+      setState(() {
+        _selectedIndex = 0;
+        _isDiscoverChromeVisible = true;
+      });
+    }
   }
 
   bool get _shouldShowBottomNavigation =>
@@ -271,6 +354,7 @@ class _TierloomShellState extends State<TierloomShell> {
     setState(() {
       _selectedIndex = index;
       _menuDestination = null;
+      _isInboxOpen = false;
       _isDiscoverChromeVisible = true;
       if (index == 0) _discoverPostId = null;
     });
@@ -280,6 +364,7 @@ class _TierloomShellState extends State<TierloomShell> {
     Navigator.of(context).pop();
     setState(() {
       _menuDestination = destination;
+      _isInboxOpen = false;
       _isDiscoverChromeVisible = true;
     });
   }
@@ -290,19 +375,23 @@ class _TierloomShellState extends State<TierloomShell> {
         return DiscoverScreen(
           singlePostId: _discoverPostId,
           onChromeVisibilityChanged: _handleDiscoverChromeVisibilityChanged,
+          actionController: _discoverActionController,
+          onOpenInbox: _openInbox,
         );
       case 1:
+        return const SpotlightScreen();
+      case 2:
         return isWorkspaceRole(authSessionStore.user?.systemRole)
             ? const WorkspaceScreen()
             : const CampaignsScreen();
-      case 2:
-        return const InboxScreen();
       case 3:
         return const NotificationsScreen();
     }
     return DiscoverScreen(
       singlePostId: _discoverPostId,
       onChromeVisibilityChanged: _handleDiscoverChromeVisibilityChanged,
+      actionController: _discoverActionController,
+      onOpenInbox: _openInbox,
     );
   }
 
@@ -314,6 +403,11 @@ class _TierloomShellState extends State<TierloomShell> {
         selectedIcon: Icon(Icons.explore),
         label: 'Discover',
       ),
+      const NavigationDestination(
+        icon: Icon(Icons.play_circle_outline_rounded),
+        selectedIcon: Icon(Icons.play_circle_fill_rounded),
+        label: 'Spotlight',
+      ),
       NavigationDestination(
         icon: Icon(
           hasWorkspace
@@ -324,11 +418,6 @@ class _TierloomShellState extends State<TierloomShell> {
           hasWorkspace ? Icons.business_center : Icons.campaign,
         ),
         label: hasWorkspace ? 'Workspace' : 'Campaigns',
-      ),
-      const NavigationDestination(
-        icon: Icon(Icons.chat_bubble_outline_rounded),
-        selectedIcon: Icon(Icons.chat_bubble_rounded),
-        label: 'Inbox',
       ),
       const NavigationDestination(
         icon: Icon(Icons.notifications_none_rounded),
@@ -343,7 +432,34 @@ class _TierloomShellState extends State<TierloomShell> {
     setState(() => _isDiscoverChromeVisible = visible);
   }
 
+  void _openInbox() {
+    setState(() {
+      _isInboxOpen = true;
+      _menuDestination = null;
+      _isDiscoverChromeVisible = true;
+    });
+  }
+
+  void _openCreatePostComposer() {
+    if (_selectedIndex == 0 && _menuDestination == null && !_isInboxOpen) {
+      _discoverActionController.openPostComposer();
+      return;
+    }
+
+    setState(() {
+      _selectedIndex = 0;
+      _menuDestination = null;
+      _isInboxOpen = false;
+      _isDiscoverChromeVisible = true;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _discoverActionController.openPostComposer();
+    });
+  }
+
   Widget get _body {
+    if (_isInboxOpen) return const InboxScreen();
+
     final destination = _menuDestination;
     if (destination == null) return _pageForIndex(_selectedIndex);
     if (destination == _ProfileMenuDestination.profile) {

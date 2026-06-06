@@ -21,7 +21,7 @@ class NotificationGroupCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 18),
+      padding: const EdgeInsets.only(bottom: 10),
       child: NotificationSurface(
         colors: colors,
         padding: EdgeInsets.zero,
@@ -29,17 +29,17 @@ class NotificationGroupCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 22, 24, 18),
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
               child: Text(
                 label,
                 style: TextStyle(
                   color: colors.text,
-                  fontSize: 22,
+                  fontSize: 16,
                   fontWeight: FontWeight.w900,
                 ),
               ),
             ),
-            Divider(color: colors.border),
+            Divider(height: 1, color: colors.border),
             for (final item in items)
               NotificationRow(
                 colors: colors,
@@ -76,7 +76,7 @@ class NotificationRow extends StatelessWidget {
           color: item.isRead ? Colors.transparent : style.unreadFill,
           border: Border(left: BorderSide(color: style.accent, width: 2)),
         ),
-        padding: const EdgeInsets.fromLTRB(24, 26, 20, 26),
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -84,13 +84,17 @@ class NotificationRow extends StatelessWidget {
               clipBehavior: Clip.none,
               children: [
                 Container(
-                  width: 58,
-                  height: 58,
+                  width: 38,
+                  height: 38,
                   decoration: BoxDecoration(
                     color: style.iconBg,
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                  child: Icon(_notificationIcon(item), color: style.icon),
+                  child: Icon(
+                    _notificationIcon(item),
+                    color: style.icon,
+                    size: 20,
+                  ),
                 ),
                 if (item.locked)
                   const Positioned(
@@ -108,14 +112,14 @@ class NotificationRow extends StatelessWidget {
                   ),
               ],
             ),
-            const SizedBox(width: 18),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
+                    spacing: 6,
+                    runSpacing: 5,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       _KindPill(label: item.kindLabel, style: style),
@@ -126,23 +130,27 @@ class NotificationRow extends StatelessWidget {
                       _TimeLabel(colors: colors, item: item),
                     ],
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 6),
                   Text(
                     item.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: colors.text,
-                      fontSize: 17,
+                      fontSize: 15,
                       fontWeight: FontWeight.w900,
                     ),
                   ),
                   if (item.body != null) ...[
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 4),
                     Text(
                       item.body!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: colors.textSecondary,
-                        fontSize: 16,
-                        height: 1.55,
+                        fontSize: 13,
+                        height: 1.25,
                         letterSpacing: 0,
                       ),
                     ),
@@ -196,12 +204,12 @@ class _KindPill extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: style.badgeBorder),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       child: Text(
         label.toUpperCase(),
         style: TextStyle(
           color: style.icon,
-          fontSize: 12,
+          fontSize: 9,
           fontWeight: FontWeight.w900,
           letterSpacing: 1.4,
         ),
@@ -246,11 +254,11 @@ class _UnreadLabel extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        CircleAvatar(radius: 4, backgroundColor: style.accent),
-        const SizedBox(width: 6),
+        CircleAvatar(radius: 3.5, backgroundColor: style.accent),
+        const SizedBox(width: 5),
         const Text(
           'Unread',
-          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
         ),
       ],
     );
@@ -268,11 +276,11 @@ class _TimeLabel extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(Icons.schedule_rounded, color: colors.faint, size: 16),
-        const SizedBox(width: 5),
+        Icon(Icons.schedule_rounded, color: colors.faint, size: 14),
+        const SizedBox(width: 4),
         Text(
           notificationRelativeTime(item.createdAt),
-          style: TextStyle(color: colors.faint, fontSize: 13),
+          style: TextStyle(color: colors.faint, fontSize: 11),
         ),
       ],
     );

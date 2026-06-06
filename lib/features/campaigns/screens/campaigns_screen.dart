@@ -9,7 +9,6 @@ import '../widgets/campaign_empty_or_error.dart';
 import '../widgets/campaign_feed_footer.dart';
 import '../widgets/campaign_feed_header.dart';
 import '../widgets/campaign_typography.dart';
-import '../widgets/pitch_sheet.dart';
 import '../../discover/utils/discover_colors.dart';
 import '../../discover/widgets/discover_header.dart';
 import 'campaign_details_screen.dart';
@@ -39,7 +38,6 @@ class _CampaignsScreenState extends State<CampaignsScreen> {
   bool _isInitialLoading = true;
   bool _isLoadingMore = false;
   String? _error;
-  final _pitchingIds = <String>{};
 
   @override
   void initState() {
@@ -157,43 +155,6 @@ class _CampaignsScreenState extends State<CampaignsScreen> {
     );
   }
 
-  Future<void> _pitch(CampaignRecord campaign) async {
-    if (campaign.hasApplied || _pitchingIds.contains(campaign.id)) return;
-
-    final pitch = await showModalBottomSheet<CampaignPitch>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => PitchSheet(campaign: campaign),
-    );
-    if (pitch == null) return;
-
-    setState(() => _pitchingIds.add(campaign.id));
-    try {
-      await _repository.pitchCampaign(campaignId: campaign.id, pitch: pitch);
-      if (!mounted) return;
-      _replaceCampaign(campaign.copyWith(hasApplied: true));
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Pitch sent to the brand.')));
-    } catch (error) {
-      if (!mounted) return;
-      final message = campaignErrorMessage(error);
-      final alreadyApplied = message.toLowerCase().contains('already applied');
-      if (alreadyApplied) {
-        _replaceCampaign(campaign.copyWith(hasApplied: true));
-      }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(alreadyApplied ? 'Pitch already sent.' : message),
-        ),
-      );
-    } finally {
-      if (mounted) setState(() => _pitchingIds.remove(campaign.id));
-    }
-  }
-
   void _replaceCampaign(CampaignRecord updated) {
     setState(() {
       _campaigns = _campaigns
@@ -275,9 +236,7 @@ class _CampaignsScreenState extends State<CampaignsScreen> {
                           key: ValueKey(campaign.id),
                           campaign: campaign,
                           colors: colors,
-                          isPitching: _pitchingIds.contains(campaign.id),
                           onDetails: () => _openDetails(campaign),
-                          onPitch: () => _pitch(campaign),
                         );
                       },
                     ),

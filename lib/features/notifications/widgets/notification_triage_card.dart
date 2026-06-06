@@ -40,39 +40,20 @@ class NotificationTriageCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Text(
-                          'TRIAGE',
-                          style: TextStyle(
-                            color: colors.faint,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 2.4,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        _LivePill(colors: colors),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      '${data.unreadCount} unread',
-                      style: TextStyle(
-                        color: colors.text,
-                        fontSize: 26,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ],
+              Text(
+                'TRIAGE',
+                style: TextStyle(
+                  color: colors.faint,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 2,
                 ),
               ),
+              const SizedBox(width: 8),
+              _LivePill(colors: colors),
+              const Spacer(),
               OutlinedButton.icon(
                 onPressed: data.unreadCount == 0 || isMarkingAllRead
                     ? null
@@ -81,35 +62,53 @@ class NotificationTriageCard extends StatelessWidget {
                   isMarkingAllRead
                       ? Icons.hourglass_empty_rounded
                       : Icons.done_all_rounded,
-                  size: 18,
+                  size: 16,
                 ),
                 label: const Text('Read all'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: colors.text,
                   side: BorderSide(color: colors.border),
                   shape: const StadiumBorder(),
+                  visualDensity: VisualDensity.compact,
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
+                    horizontal: 12,
+                    vertical: 7,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 20),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: filters
-                .map(
-                  (filter) => _FilterChip(
-                    colors: colors,
-                    filter: filter,
-                    selected: activeFilter == filter.value,
-                    onTap: () => onFilterChanged(filter.value),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Text(
+                '${data.unreadCount} unread',
+                style: TextStyle(
+                  color: colors.text,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final filter in filters) ...[
+                        _FilterChip(
+                          colors: colors,
+                          filter: filter,
+                          selected: activeFilter == filter.value,
+                          onTap: () => onFilterChanged(filter.value),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                    ],
                   ),
-                )
-                .toList(),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -161,7 +160,7 @@ class _FilterChip extends StatelessWidget {
                 : colors.border,
           ),
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -177,7 +176,7 @@ class _FilterChip extends StatelessWidget {
               filter.label,
               style: TextStyle(
                 color: selected ? Colors.white : colors.textSecondary,
-                fontSize: 16,
+                fontSize: 12,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -201,12 +200,12 @@ class _LivePill extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: colors.green.withValues(alpha: 0.42)),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       child: Text(
         'Live',
         style: TextStyle(
           color: colors.green,
-          fontSize: 13,
+          fontSize: 11,
           fontWeight: FontWeight.w800,
         ),
       ),
