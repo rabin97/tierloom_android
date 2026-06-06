@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:photo_manager/photo_manager.dart';
 import 'package:video_player/video_player.dart';
 
@@ -29,9 +31,11 @@ class _InstagramPostCreatorScreenState
   static const _galleryLoadTimeout = Duration(seconds: 10);
 
   final _scrollController = ScrollController();
+  final _imagePicker = ImagePicker();
+  final List<_MediaCollection> _collections = [];
   AssetPathEntity? _album;
   final List<AssetEntity> _assets = [];
-  AssetEntity? _selected;
+  CreatorMedia? _highlightedMedia;
   int _page = 0;
   bool _isLoading = true;
   bool _isLoadingMore = false;
@@ -61,8 +65,9 @@ class _InstagramPostCreatorScreenState
       _page = 0;
       _hasMore = true;
       _assets.clear();
-      _selected = null;
+      _highlightedMedia = null;
       _album = null;
+      _collections.clear();
     });
 
     try {
@@ -79,12 +84,11 @@ class _InstagramPostCreatorScreenState
         return;
       }
 
-      final albums = await PhotoManager.getAssetPathList(
-        onlyAll: true,
-        type: RequestType.common,
-      ).timeout(_galleryLoadTimeout);
+      final collections = await _loadMediaCollections().timeout(
+        _galleryLoadTimeout,
+      );
       if (!mounted) return;
-      if (albums.isEmpty) {
+      if (collections.isEmpty) {
         setState(() {
           _isLoading = false;
           _error = 'No photos or videos found.';
@@ -93,7 +97,8 @@ class _InstagramPostCreatorScreenState
         return;
       }
 
-      _album = albums.first;
+      _collections.addAll(collections);
+      _album = collections.first.album;
       await _loadMore();
       if (mounted) setState(() => _isLoading = false);
     } on TimeoutException {
@@ -126,7 +131,10 @@ class _InstagramPostCreatorScreenState
       if (!mounted) return;
       setState(() {
         _assets.addAll(items);
-        _selected ??= items.isEmpty ? null : items.first;
+        if (_highlightedMedia == null && items.isNotEmpty) {
+          final first = CreatorMedia.asset(items.first);
+          _highlightedMedia = first;
+        }
         _page += 1;
         _hasMore = items.length == _pageSize;
       });
@@ -157,13 +165,110 @@ class _InstagramPostCreatorScreenState
     }
   }
 
+  Future<void> _selectCollection(_MediaCollection collection) async {
+    if (collection.album == _album) return;
+    setState(() {
+      _album = collection.album;
+      _assets.clear();
+      _page = 0;
+      _hasMore = true;
+      _error = null;
+      _errorActionLabel = 'Try again';
+    });
+    await _loadMore();
+  }
+
+  void _toggleAsset(AssetEntity asset) {
+    setState(() {
+      _highlightedMedia = CreatorMedia.asset(asset);
+    });
+  }
+
+  Future<void> _openCamera() async {
+    var mode = await _chooseCaptureMode();
+    while (mode != null && mounted) {
+      final captured = await _captureMedia(mode);
+      if (!mounted || captured == null) return;
+
+      final decision = await Navigator.of(context).push<_CaptureDecision>(
+        MaterialPageRoute<_CaptureDecision>(
+          builder: (_) => _CaptureConfirmationScreen(media: captured),
+        ),
+      );
+      if (!mounted || decision == null) return;
+      if (decision == _CaptureDecision.retake) continue;
+
+      setState(() {
+        _highlightedMedia = captured;
+      });
+      return;
+    }
+  }
+
+  Future<_CaptureMode?> _chooseCaptureMode() {
+    return showModalBottomSheet<_CaptureMode>(
+      context: context,
+      backgroundColor: const Color(0xFF11151D),
+      builder: (context) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 42,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.white24,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                _CaptureModeTile(
+                  icon: Icons.photo_camera_rounded,
+                  title: 'Take photo',
+                  onTap: () => Navigator.of(context).pop(_CaptureMode.photo),
+                ),
+                _CaptureModeTile(
+                  icon: Icons.videocam_rounded,
+                  title: 'Record video',
+                  onTap: () => Navigator.of(context).pop(_CaptureMode.video),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<CreatorMedia?> _captureMedia(_CaptureMode mode) async {
+    try {
+      final file = mode == _CaptureMode.video
+          ? await _imagePicker.pickVideo(source: ImageSource.camera)
+          : await _imagePicker.pickImage(source: ImageSource.camera);
+      if (file == null) return null;
+      return CreatorMedia.capture(
+        file,
+        type: mode == _CaptureMode.video ? AssetType.video : AssetType.image,
+      );
+    } catch (_) {
+      if (!mounted) return null;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Camera could not be opened.')),
+      );
+      return null;
+    }
+  }
+
   void _openDetails() {
-    final selected = _selected;
+    final selected = _highlightedMedia;
     if (selected == null) return;
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (_) => CreatePostDetailsScreen(
-          asset: selected,
+          media: selected,
           repository: widget.repository,
           onPublished: (post) {
             Navigator.of(context).pop();
@@ -186,7 +291,7 @@ class _InstagramPostCreatorScreenState
               trailingLabel: 'Next',
               dark: true,
               onClose: () => Navigator.of(context).maybePop(),
-              onTrailing: _selected == null ? null : _openDetails,
+              onTrailing: _highlightedMedia == null ? null : _openDetails,
             ),
             Expanded(
               child: _isLoading
@@ -203,12 +308,12 @@ class _InstagramPostCreatorScreenState
                       children: [
                         AspectRatio(
                           aspectRatio: 1,
-                          child: _AssetPreview(asset: _selected),
+                          child: _MediaPreview(media: _highlightedMedia),
                         ),
-                        _GalleryHeader(
-                          title: _album?.name.isNotEmpty == true
-                              ? _album!.name
-                              : 'Recents',
+                        _CollectionStrip(
+                          collections: _collections,
+                          activeAlbum: _album,
+                          onSelected: _selectCollection,
                         ),
                         Expanded(
                           child: GridView.builder(
@@ -221,20 +326,25 @@ class _InstagramPostCreatorScreenState
                                   crossAxisSpacing: 1,
                                 ),
                             itemCount:
-                                _assets.length + (_isLoadingMore ? 3 : 0),
+                                1 + _assets.length + (_isLoadingMore ? 3 : 0),
                             itemBuilder: (context, index) {
-                              if (index >= _assets.length) {
+                              if (index == 0) {
+                                return _CameraTile(onTap: _openCamera);
+                              }
+                              final assetIndex = index - 1;
+                              if (assetIndex >= _assets.length) {
                                 return const DecoratedBox(
                                   decoration: BoxDecoration(
                                     color: Color(0xFF141820),
                                   ),
                                 );
                               }
-                              final asset = _assets[index];
+                              final asset = _assets[assetIndex];
                               return _GalleryTile(
                                 asset: asset,
-                                selected: asset.id == _selected?.id,
-                                onTap: () => setState(() => _selected = asset),
+                                selected:
+                                    asset.id == _highlightedMedia?.asset?.id,
+                                onTap: () => _toggleAsset(asset),
                               );
                             },
                           ),
@@ -252,12 +362,12 @@ class _InstagramPostCreatorScreenState
 class CreatePostDetailsScreen extends StatefulWidget {
   const CreatePostDetailsScreen({
     super.key,
-    required this.asset,
+    required this.media,
     required this.repository,
     required this.onPublished,
   });
 
-  final AssetEntity asset;
+  final CreatorMedia media;
   final DiscoverFeedRepository repository;
   final ValueChanged<DiscoverPost> onPublished;
 
@@ -286,14 +396,14 @@ class _CreatePostDetailsScreenState extends State<CreatePostDetailsScreen> {
   Future<void> _share() async {
     if (_isPublishing) return;
 
-    final file = await widget.asset.originFile ?? await widget.asset.file;
+    final file = await widget.media.file();
     if (file == null) {
       setState(() => _error = 'The selected media could not be read.');
       return;
     }
 
-    final fileName = await _assetFileName(widget.asset);
-    final contentType = await _contentTypeForAsset(widget.asset, fileName);
+    final fileName = await widget.media.fileName();
+    final contentType = await widget.media.contentType(fileName);
     if (contentType == null) {
       setState(() => _error = 'This file type is not supported.');
       return;
@@ -314,23 +424,19 @@ class _CreatePostDetailsScreenState extends State<CreatePostDetailsScreen> {
       });
       final length = await file.length();
       final title = caption.isEmpty
-          ? (widget.asset.type == AssetType.video
-                ? 'New video post'
-                : 'New photo post')
+          ? (widget.media.isVideo ? 'New video post' : 'New photo post')
           : _titleFromCaption(caption);
       final draft = DiscoverCreatePostDraft(
         title: title,
         body: caption,
         bodyJson: _bodyJsonFromText(caption),
-        format: widget.asset.type == AssetType.video ? 'VIDEO' : 'IMAGE',
-        formatLabel: widget.asset.type == AssetType.video
-            ? 'Video Post'
-            : 'Photo Post',
+        format: widget.media.isVideo ? 'VIDEO' : 'IMAGE',
+        formatLabel: widget.media.isVideo ? 'Video Post' : 'Photo Post',
         tone: 'CYAN',
-        mediaKind: widget.asset.type == AssetType.video ? 'VIDEO' : 'IMAGE',
+        mediaKind: widget.media.isVideo ? 'VIDEO' : 'IMAGE',
         mediaTitle: title,
         mediaMeta: fileName,
-        mediaAspectRatio: _aspectRatioLabel(widget.asset),
+        mediaAspectRatio: widget.media.aspectRatioLabel,
         tags: _extractTags(caption),
         modes: const ['MOMENTUM'],
         attachment: DiscoverPostAttachment(
@@ -414,7 +520,7 @@ class _CreatePostDetailsScreenState extends State<CreatePostDetailsScreen> {
                   const SizedBox(height: 14),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(12),
-                    child: _DetailsPreview(asset: widget.asset),
+                    child: _DetailsPreview(media: widget.media),
                   ),
                   const SizedBox(height: 16),
                   TextField(
@@ -439,9 +545,7 @@ class _CreatePostDetailsScreenState extends State<CreatePostDetailsScreen> {
                   const SizedBox(height: 8),
                   _SettingsRow(
                     title: 'Post type',
-                    value: widget.asset.type == AssetType.video
-                        ? 'Video Post'
-                        : 'Photo Post',
+                    value: widget.media.isVideo ? 'Video Post' : 'Photo Post',
                   ),
                   const SizedBox(height: 8),
                   _VisibilityPicker(
@@ -534,84 +638,321 @@ class _CreatorTopBar extends StatelessWidget {
   }
 }
 
-class _AssetPreview extends StatelessWidget {
-  const _AssetPreview({required this.asset});
+class _MediaPreview extends StatefulWidget {
+  const _MediaPreview({required this.media});
 
-  final AssetEntity? asset;
+  final CreatorMedia? media;
+
+  @override
+  State<_MediaPreview> createState() => _MediaPreviewState();
+}
+
+class _MediaPreviewState extends State<_MediaPreview> {
+  VideoPlayerController? _controller;
+  Future<void>? _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _setupVideo();
+  }
+
+  @override
+  void didUpdateWidget(covariant _MediaPreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.media?.id == widget.media?.id) return;
+    _controller?.dispose();
+    _controller = null;
+    _future = null;
+    _setupVideo();
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _setupVideo() async {
+    final media = widget.media;
+    if (media == null || !media.isVideo) return;
+    final file = await media.file();
+    if (!mounted || file == null) return;
+    final controller = VideoPlayerController.file(file);
+    _controller = controller;
+    _future = controller.initialize().then((_) async {
+      await controller.setLooping(true);
+      await controller.setVolume(0);
+      await controller.play();
+      if (mounted) setState(() {});
+    });
+    setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) {
-    final value = asset;
-    if (value == null) {
+    final media = widget.media;
+    if (media == null) {
       return const DecoratedBox(
         decoration: BoxDecoration(color: Colors.black),
         child: Center(child: Icon(Icons.image_outlined, color: Colors.white54)),
       );
     }
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        _AssetThumbnail(asset: value, size: 900, fit: BoxFit.cover),
-        const _RuleOfThirdsOverlay(),
-        if (value.type == AssetType.video)
-          const Center(
-            child: Icon(
-              Icons.play_circle_outline_rounded,
-              color: Colors.white,
-              size: 68,
+
+    if (!media.isVideo) {
+      return ColoredBox(
+        color: Colors.black,
+        child: Center(
+          child: _MediaImage(media: media, fit: BoxFit.contain),
+        ),
+      );
+    }
+
+    final controller = _controller;
+    if (controller == null) {
+      return ColoredBox(
+        color: Colors.black,
+        child: Center(
+          child: _MediaImage(media: media, fit: BoxFit.contain),
+        ),
+      );
+    }
+
+    return FutureBuilder<void>(
+      future: _future,
+      builder: (context, _) {
+        if (!controller.value.isInitialized) {
+          return ColoredBox(
+            color: Colors.black,
+            child: Center(
+              child: _MediaImage(media: media, fit: BoxFit.contain),
+            ),
+          );
+        }
+        return ColoredBox(
+          color: Colors.black,
+          child: Center(
+            child: AspectRatio(
+              aspectRatio: controller.value.aspectRatio,
+              child: VideoPlayer(controller),
             ),
           ),
-      ],
+        );
+      },
     );
   }
 }
 
-class _GalleryHeader extends StatelessWidget {
-  const _GalleryHeader({required this.title});
+class _MediaImage extends StatelessWidget {
+  const _MediaImage({required this.media, required this.fit});
 
-  final String title;
+  final CreatorMedia media;
+  final BoxFit fit;
+
+  @override
+  Widget build(BuildContext context) {
+    final asset = media.asset;
+    if (asset != null) {
+      return _AssetThumbnail(asset: asset, size: 900, fit: fit);
+    }
+    final file = media.capturedFile;
+    if (file == null) return const SizedBox.shrink();
+    return Image.file(File(file.path), fit: fit);
+  }
+}
+
+class _CollectionStrip extends StatelessWidget {
+  const _CollectionStrip({
+    required this.collections,
+    required this.activeAlbum,
+    required this.onSelected,
+  });
+
+  final List<_MediaCollection> collections;
+  final AssetPathEntity? activeAlbum;
+  final ValueChanged<_MediaCollection> onSelected;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 66,
+      height: 58,
       color: const Color(0xFF080B10),
-      padding: const EdgeInsets.symmetric(horizontal: 18),
-      child: Row(
-        children: [
-          Text(
-            title,
-            style: AppTextStyles.titleLarge.copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w900,
+      child: ListView.separated(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        scrollDirection: Axis.horizontal,
+        itemBuilder: (context, index) {
+          final collection = collections[index];
+          final active = collection.album == activeAlbum;
+          return ChoiceChip(
+            selected: active,
+            onSelected: (_) => onSelected(collection),
+            avatar: Icon(
+              collection.icon,
+              size: 18,
+              color: active ? Colors.black : Colors.white70,
+            ),
+            label: Text(collection.label),
+            labelStyle: AppTextStyles.labelLarge.copyWith(
+              color: active ? Colors.black : Colors.white,
+              fontWeight: FontWeight.w800,
               letterSpacing: 0,
             ),
-          ),
-          const SizedBox(width: 4),
-          const Icon(Icons.keyboard_arrow_down_rounded, color: Colors.white),
-          const Spacer(),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.14),
+            backgroundColor: Colors.white.withValues(alpha: 0.10),
+            selectedColor: Colors.white,
+            shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(999),
+              side: BorderSide(color: active ? Colors.white : Colors.white24),
             ),
-            child: Row(
-              children: [
-                const Icon(Icons.crop_square_rounded, color: Colors.white),
-                const SizedBox(width: 6),
-                Text(
-                  'Select',
-                  style: AppTextStyles.labelLarge.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0,
+          );
+        },
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemCount: collections.length,
+      ),
+    );
+  }
+}
+
+class _CameraTile extends StatelessWidget {
+  const _CameraTile({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: DecoratedBox(
+        decoration: const BoxDecoration(color: Color(0xFF141820)),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: const BoxDecoration(
+                color: Color(0xFF7C8CFF),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.photo_camera_rounded,
+                color: Colors.white,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Camera',
+              style: AppTextStyles.labelMedium.copyWith(
+                color: Colors.white,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CaptureModeTile extends StatelessWidget {
+  const _CaptureModeTile({
+    required this.icon,
+    required this.title,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      onTap: onTap,
+      leading: Icon(icon, color: Colors.white),
+      title: Text(
+        title,
+        style: AppTextStyles.titleMedium.copyWith(
+          color: Colors.white,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0,
+        ),
+      ),
+    );
+  }
+}
+
+class _CaptureConfirmationScreen extends StatelessWidget {
+  const _CaptureConfirmationScreen({required this.media});
+
+  final CreatorMedia media;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: SafeArea(
+        child: Column(
+          children: [
+            SizedBox(
+              height: 58,
+              child: Row(
+                children: [
+                  IconButton(
+                    onPressed: () => Navigator.of(context).maybePop(),
+                    icon: const Icon(
+                      Icons.arrow_back_rounded,
+                      color: Colors.white,
+                    ),
                   ),
-                ),
-              ],
+                  Expanded(
+                    child: Text(
+                      'Preview',
+                      style: AppTextStyles.titleLarge.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 0,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+            Expanded(child: _MediaPreview(media: media)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 22),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () =>
+                          Navigator.of(context).pop(_CaptureDecision.retake),
+                      icon: const Icon(Icons.close_rounded),
+                      label: const Text('Retake'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: const BorderSide(color: Colors.white54),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: () =>
+                          Navigator.of(context).pop(_CaptureDecision.use),
+                      icon: const Icon(Icons.check_rounded),
+                      label: const Text('Use Media'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF7C8CFF),
+                        foregroundColor: Colors.white,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -649,41 +990,46 @@ class _GalleryTile extends StatelessWidget {
                 ),
               ),
             ),
-          Positioned(
-            top: 6,
-            right: 6,
-            child: Container(
-              width: 24,
-              height: 24,
-              decoration: BoxDecoration(
-                color: selected
-                    ? const Color(0xFF7C8CFF)
-                    : Colors.black.withValues(alpha: 0.36),
-                shape: BoxShape.circle,
-                border: Border.all(color: Colors.white, width: 1.4),
-              ),
-              child: selected
-                  ? const Icon(
-                      Icons.check_rounded,
-                      color: Colors.white,
-                      size: 16,
-                    )
-                  : null,
-            ),
-          ),
-          if (selected)
+          if (selected) ...[
             DecoratedBox(
               decoration: BoxDecoration(
                 border: Border.all(color: const Color(0xFF7C8CFF), width: 3),
               ),
             ),
+            Positioned(
+              top: 6,
+              right: 6,
+              child: Container(
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF7C8CFF),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: 1.6),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.36),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: const Icon(
+                  Icons.check_rounded,
+                  color: Colors.white,
+                  size: 18,
+                  weight: 900,
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
   }
 }
 
-class _AssetThumbnail extends StatelessWidget {
+class _AssetThumbnail extends StatefulWidget {
   const _AssetThumbnail({
     required this.asset,
     required this.size,
@@ -695,9 +1041,38 @@ class _AssetThumbnail extends StatelessWidget {
   final BoxFit fit;
 
   @override
+  State<_AssetThumbnail> createState() => _AssetThumbnailState();
+}
+
+class _AssetThumbnailState extends State<_AssetThumbnail> {
+  late Future<Uint8List?> _thumbnailFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _thumbnailFuture = _loadThumbnail();
+  }
+
+  @override
+  void didUpdateWidget(covariant _AssetThumbnail oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.asset.id == widget.asset.id &&
+        oldWidget.size == widget.size) {
+      return;
+    }
+    _thumbnailFuture = _loadThumbnail();
+  }
+
+  Future<Uint8List?> _loadThumbnail() {
+    return widget.asset.thumbnailDataWithSize(
+      ThumbnailSize.square(widget.size),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     return FutureBuilder<Uint8List?>(
-      future: asset.thumbnailDataWithSize(ThumbnailSize.square(size)),
+      future: _thumbnailFuture,
       builder: (context, snapshot) {
         final data = snapshot.data;
         if (data == null) {
@@ -705,16 +1080,16 @@ class _AssetThumbnail extends StatelessWidget {
             decoration: BoxDecoration(color: Color(0xFF20242C)),
           );
         }
-        return Image.memory(data, fit: fit);
+        return Image.memory(data, fit: widget.fit);
       },
     );
   }
 }
 
 class _DetailsPreview extends StatefulWidget {
-  const _DetailsPreview({required this.asset});
+  const _DetailsPreview({required this.media});
 
-  final AssetEntity asset;
+  final CreatorMedia media;
 
   @override
   State<_DetailsPreview> createState() => _DetailsPreviewState();
@@ -737,8 +1112,8 @@ class _DetailsPreviewState extends State<_DetailsPreview> {
   }
 
   Future<void> _setupVideo() async {
-    if (widget.asset.type != AssetType.video) return;
-    final file = await widget.asset.file;
+    if (!widget.media.isVideo) return;
+    final file = await widget.media.file();
     if (!mounted || file == null) return;
     final controller = VideoPlayerController.file(file);
     _controller = controller;
@@ -753,26 +1128,18 @@ class _DetailsPreviewState extends State<_DetailsPreview> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.asset.type != AssetType.video) {
+    if (!widget.media.isVideo) {
       return AspectRatio(
-        aspectRatio: _assetAspectRatio(widget.asset),
-        child: _AssetThumbnail(
-          asset: widget.asset,
-          size: 900,
-          fit: BoxFit.cover,
-        ),
+        aspectRatio: widget.media.aspectRatio,
+        child: _MediaImage(media: widget.media, fit: BoxFit.cover),
       );
     }
 
     final controller = _controller;
     if (controller == null) {
       return AspectRatio(
-        aspectRatio: _assetAspectRatio(widget.asset),
-        child: _AssetThumbnail(
-          asset: widget.asset,
-          size: 900,
-          fit: BoxFit.cover,
-        ),
+        aspectRatio: widget.media.aspectRatio,
+        child: _MediaImage(media: widget.media, fit: BoxFit.cover),
       );
     }
 
@@ -781,12 +1148,8 @@ class _DetailsPreviewState extends State<_DetailsPreview> {
       builder: (context, _) {
         if (!controller.value.isInitialized) {
           return AspectRatio(
-            aspectRatio: _assetAspectRatio(widget.asset),
-            child: _AssetThumbnail(
-              asset: widget.asset,
-              size: 900,
-              fit: BoxFit.cover,
-            ),
+            aspectRatio: widget.media.aspectRatio,
+            child: _MediaImage(media: widget.media, fit: BoxFit.cover),
           );
         }
         return AspectRatio(
@@ -796,47 +1159,6 @@ class _DetailsPreviewState extends State<_DetailsPreview> {
       },
     );
   }
-}
-
-class _RuleOfThirdsOverlay extends StatelessWidget {
-  const _RuleOfThirdsOverlay();
-
-  @override
-  Widget build(BuildContext context) {
-    return CustomPaint(painter: _RuleOfThirdsPainter());
-  }
-}
-
-class _RuleOfThirdsPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = Colors.black.withValues(alpha: 0.55)
-      ..strokeWidth = 1;
-    canvas.drawLine(
-      Offset(size.width / 3, 0),
-      Offset(size.width / 3, size.height),
-      paint,
-    );
-    canvas.drawLine(
-      Offset(size.width * 2 / 3, 0),
-      Offset(size.width * 2 / 3, size.height),
-      paint,
-    );
-    canvas.drawLine(
-      Offset(0, size.height / 3),
-      Offset(size.width, size.height / 3),
-      paint,
-    );
-    canvas.drawLine(
-      Offset(0, size.height * 2 / 3),
-      Offset(size.width, size.height * 2 / 3),
-      paint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class _PermissionState extends StatelessWidget {
@@ -955,26 +1277,199 @@ class _ErrorPanel extends StatelessWidget {
 
 enum _PostVisibility { public, followers }
 
-Future<String> _assetFileName(AssetEntity asset) async {
-  final title = asset.title?.trim().isNotEmpty == true
-      ? asset.title!.trim()
-      : await asset.titleAsync;
-  if (title.trim().isNotEmpty) return title.trim();
-  return asset.type == AssetType.video
-      ? 'tierloom-video.mp4'
-      : 'tierloom-photo.jpg';
+enum _CaptureMode { photo, video }
+
+enum _CaptureDecision { use, retake }
+
+class CreatorMedia {
+  CreatorMedia.asset(AssetEntity value)
+    : asset = value,
+      capturedFile = null,
+      type = value.type,
+      id = 'asset:${value.id}';
+
+  CreatorMedia.capture(XFile value, {required this.type})
+    : asset = null,
+      capturedFile = value,
+      id = 'capture:${value.path}:${DateTime.now().microsecondsSinceEpoch}';
+
+  final AssetEntity? asset;
+  final XFile? capturedFile;
+  final AssetType type;
+  final String id;
+
+  bool get isVideo => type == AssetType.video;
+
+  double get aspectRatio {
+    final value = asset;
+    if (value == null || value.width <= 0 || value.height <= 0) {
+      return isVideo ? 9 / 16 : 1;
+    }
+    return value.width / value.height;
+  }
+
+  String get aspectRatioLabel {
+    final value = asset;
+    if (value == null || value.width <= 0 || value.height <= 0) {
+      return isVideo ? '9/16' : '1/1';
+    }
+    return value.width >= value.height ? '1/1' : '9/16';
+  }
+
+  Future<File?> file() async {
+    final value = asset;
+    if (value != null) return await value.originFile ?? await value.file;
+    final captured = capturedFile;
+    if (captured == null) return null;
+    return File(captured.path);
+  }
+
+  Future<String> fileName() async {
+    final value = asset;
+    if (value != null) {
+      final title = value.title?.trim().isNotEmpty == true
+          ? value.title!.trim()
+          : await value.titleAsync;
+      if (title.trim().isNotEmpty) return title.trim();
+    }
+
+    final captured = capturedFile;
+    if (captured != null) {
+      final name = captured.name.trim();
+      if (name.isNotEmpty) return name;
+    }
+
+    return isVideo ? 'tierloom-video.mp4' : 'tierloom-photo.jpg';
+  }
+
+  Future<String?> contentType(String fileName) async {
+    final value = asset;
+    final assetMime = value == null
+        ? null
+        : value.mimeType ?? await value.mimeTypeAsync;
+    final capturedMime = capturedFile?.mimeType;
+    final mime = assetMime ?? capturedMime;
+    if (_isSupportedMime(mime)) return mime;
+    final lower = fileName.toLowerCase();
+    if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+    if (lower.endsWith('.png')) return 'image/png';
+    if (lower.endsWith('.heic')) return 'image/heic';
+    if (lower.endsWith('.mp4')) return 'video/mp4';
+    if (lower.endsWith('.mov')) return 'video/quicktime';
+    return isVideo ? 'video/mp4' : 'image/jpeg';
+  }
 }
 
-Future<String?> _contentTypeForAsset(AssetEntity asset, String fileName) async {
-  final mime = asset.mimeType ?? await asset.mimeTypeAsync;
-  if (_isSupportedMime(mime)) return mime;
-  final lower = fileName.toLowerCase();
-  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
-  if (lower.endsWith('.png')) return 'image/png';
-  if (lower.endsWith('.heic')) return 'image/heic';
-  if (lower.endsWith('.mp4')) return 'video/mp4';
-  if (lower.endsWith('.mov')) return 'video/quicktime';
-  return asset.type == AssetType.video ? 'video/mp4' : 'image/jpeg';
+class _MediaCollection {
+  const _MediaCollection({
+    required this.label,
+    required this.album,
+    required this.icon,
+  });
+
+  final String label;
+  final AssetPathEntity album;
+  final IconData icon;
+}
+
+Future<List<_MediaCollection>> _loadMediaCollections() async {
+  final common = await PhotoManager.getAssetPathList(
+    hasAll: true,
+    onlyAll: false,
+    type: RequestType.common,
+  );
+  final videos = await PhotoManager.getAssetPathList(
+    onlyAll: true,
+    type: RequestType.video,
+  );
+  final photos = await PhotoManager.getAssetPathList(
+    onlyAll: true,
+    type: RequestType.image,
+  );
+
+  final collections = <_MediaCollection>[];
+  final seen = <String>{};
+
+  void add(String label, AssetPathEntity? album, IconData icon) {
+    if (album == null || !seen.add('${album.id}:${album.type}')) return;
+    collections.add(_MediaCollection(label: label, album: album, icon: icon));
+  }
+
+  add(
+    'Recent',
+    _firstAlbumOrNull(common.where((album) => album.isAll)),
+    Icons.history,
+  );
+  add(
+    'Videos',
+    _firstAlbumOrNull(videos.where((album) => album.isAll)),
+    Icons.play_circle_outline_rounded,
+  );
+  add(
+    'Photos',
+    _firstAlbumOrNull(photos.where((album) => album.isAll)),
+    Icons.image_outlined,
+  );
+
+  final nativeAlbums = common.where((album) => !album.isAll).toList()
+    ..sort(_compareNativeAlbums);
+  for (final album in nativeAlbums) {
+    add(_friendlyAlbumName(album.name), album, _albumIcon(album.name));
+  }
+
+  return collections;
+}
+
+AssetPathEntity? _firstAlbumOrNull(Iterable<AssetPathEntity> albums) {
+  final iterator = albums.iterator;
+  return iterator.moveNext() ? iterator.current : null;
+}
+
+int _compareNativeAlbums(AssetPathEntity a, AssetPathEntity b) {
+  final priority = <String>[
+    'favorites',
+    'camera',
+    'reels',
+    'videos',
+    'screenshots',
+    'downloads',
+  ];
+  int score(AssetPathEntity album) {
+    final normalized = album.name.toLowerCase();
+    final index = priority.indexWhere(normalized.contains);
+    return index < 0 ? priority.length : index;
+  }
+
+  final scoreA = score(a);
+  final scoreB = score(b);
+  if (scoreA != scoreB) return scoreA.compareTo(scoreB);
+  return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+}
+
+String _friendlyAlbumName(String name) {
+  final trimmed = name.trim();
+  if (trimmed.isEmpty) return 'Album';
+  final lower = trimmed.toLowerCase();
+  if (lower == 'recent' || lower == 'recents') return 'Recent';
+  if (lower.contains('screenshot')) return 'Screenshots';
+  if (lower.contains('download')) return 'Downloads';
+  if (lower.contains('camera')) return 'Camera';
+  if (lower.contains('favorite')) return 'Favorites';
+  if (lower.contains('video')) return 'Videos';
+  if (lower.contains('reel')) return 'Reels';
+  return trimmed;
+}
+
+IconData _albumIcon(String name) {
+  final lower = name.toLowerCase();
+  if (lower.contains('favorite')) return Icons.favorite_border_rounded;
+  if (lower.contains('camera')) return Icons.photo_camera_outlined;
+  if (lower.contains('download')) return Icons.download_rounded;
+  if (lower.contains('screenshot')) return Icons.screenshot_rounded;
+  if (lower.contains('video') || lower.contains('reel')) {
+    return Icons.movie_creation_outlined;
+  }
+  return Icons.photo_library_outlined;
 }
 
 bool _isSupportedMime(String? value) {
@@ -1016,18 +1511,6 @@ List<String> _extractTags(String text) {
       .whereType<String>()
       .toSet()
       .toList();
-}
-
-String _aspectRatioLabel(AssetEntity asset) {
-  final width = asset.width;
-  final height = asset.height;
-  if (width <= 0 || height <= 0) return '';
-  return width >= height ? '1/1' : '9/16';
-}
-
-double _assetAspectRatio(AssetEntity asset) {
-  if (asset.width <= 0 || asset.height <= 0) return 1;
-  return asset.width / asset.height;
 }
 
 String _durationLabel(int seconds) {

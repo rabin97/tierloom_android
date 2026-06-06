@@ -391,7 +391,8 @@ class _TierloomShellState extends State<TierloomShell> {
   }
 
   bool get _shouldShowBottomNavigation =>
-      _menuDestination == _ProfileMenuDestination.wallet
+      _menuDestination == _ProfileMenuDestination.wallet ||
+          _menuDestination == _ProfileMenuDestination.settings
       ? false
       : _selectedIndex != 0 ||
             _menuDestination != null ||
@@ -400,7 +401,9 @@ class _TierloomShellState extends State<TierloomShell> {
   bool get _shouldShowCreateFab =>
       _shouldShowBottomNavigation &&
       !(_selectedIndex == 0 && _menuDestination == null && !_isInboxOpen) &&
-      !(_selectedIndex == 1 && _menuDestination == null && !_isInboxOpen);
+      !(_selectedIndex == 1 && _menuDestination == null && !_isInboxOpen) &&
+      !(_selectedIndex == 2 && _menuDestination == null && !_isInboxOpen) &&
+      !(_selectedIndex == 3 && _menuDestination == null && !_isInboxOpen);
 
   _ProfileMenuDestination get _activeProfileDestination {
     if (_menuDestination != null) {

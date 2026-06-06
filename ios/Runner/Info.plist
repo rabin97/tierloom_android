@@ -44,6 +44,10 @@
 	<string>Tierloom needs photo library access so you can select photos and videos for posts.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Tierloom may save post media previews to your photo library when you choose to export them.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Tierloom needs camera access so you can capture photos and videos for posts.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Tierloom needs microphone access when you record videos for posts.</string>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>
