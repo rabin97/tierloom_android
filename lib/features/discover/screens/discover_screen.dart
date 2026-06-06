@@ -45,17 +45,20 @@ class DiscoverScreen extends StatefulWidget {
     ValueChanged<bool>? onChromeVisibilityChanged,
     DiscoverActionController? actionController,
     VoidCallback? onOpenInbox,
+    VoidCallback? onCreate,
   }) : _feedRepository = feedRepository,
        _singlePostId = singlePostId,
        _onChromeVisibilityChanged = onChromeVisibilityChanged,
        _actionController = actionController,
-       _onOpenInbox = onOpenInbox;
+       _onOpenInbox = onOpenInbox,
+       _onCreate = onCreate;
 
   final DiscoverFeedRepository? _feedRepository;
   final String? _singlePostId;
   final ValueChanged<bool>? _onChromeVisibilityChanged;
   final DiscoverActionController? _actionController;
   final VoidCallback? _onOpenInbox;
+  final VoidCallback? _onCreate;
 
   @override
   State<DiscoverScreen> createState() => _DiscoverScreenState();
@@ -654,6 +657,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                 child: DiscoverHeader(
                   colors: colors,
                   onOpenInbox: widget._onOpenInbox,
+                  onCreate: widget._onCreate,
                 ),
               ),
             ),

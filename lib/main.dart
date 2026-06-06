@@ -17,6 +17,10 @@ import 'features/auth/data/auth_api_service.dart';
 import 'features/auth/data/auth_session_store.dart';
 import 'features/auth/login_screen.dart';
 import 'features/campaigns/campaigns_screen.dart';
+import 'features/create/content_create_sheet.dart';
+import 'features/create/instagram_post_creator_screen.dart';
+import 'features/discover/data/discover_api_service.dart';
+import 'features/discover/data/discover_models.dart';
 import 'features/discover/utils/discover_colors.dart';
 import 'features/discover/utils/discover_share_links.dart';
 import 'features/discover/discover_screen.dart';
@@ -27,7 +31,10 @@ import 'features/profile/data/profile_api_service.dart';
 import 'features/profile/data/profile_models.dart';
 import 'features/profile/profile_screen.dart';
 import 'features/settings/screens/settings_screen.dart';
+import 'features/spotlight/data/reel_api_service.dart';
 import 'features/spotlight/screens/spotlight_screen.dart';
+import 'features/spotlight/utils/reel_share_links.dart';
+import 'features/spotlight/widgets/reel_composer_sheet.dart';
 import 'features/wallet/data/wallet_api_service.dart';
 import 'features/wallet/data/wallet_models.dart';
 import 'features/wallet/screens/wallet_screen.dart';
@@ -79,6 +86,20 @@ class _TierloomAppState extends State<TierloomApp> {
   }
 
   void _handleLink(Uri uri) {
+    final reelId = reelIdFromShareUri(uri);
+    if (reelId != null) {
+      final navigator = _navigatorKey.currentState;
+      if (navigator == null) return;
+
+      navigator.pushAndRemoveUntil(
+        MaterialPageRoute<void>(
+          builder: (_) => TierloomShell(initialSpotlightReelId: reelId),
+        ),
+        (_) => false,
+      );
+      return;
+    }
+
     final postId = discoverPostIdFromShareUri(uri);
     if (postId == null) return;
 
@@ -205,9 +226,14 @@ class _AuthBootstrapScreenState extends State<_AuthBootstrapScreen> {
 // ─────────────────────────────────────────────────────────────────────────────
 
 class TierloomShell extends StatefulWidget {
-  const TierloomShell({super.key, this.initialDiscoverPostId});
+  const TierloomShell({
+    super.key,
+    this.initialDiscoverPostId,
+    this.initialSpotlightReelId,
+  });
 
   final String? initialDiscoverPostId;
+  final String? initialSpotlightReelId;
 
   @override
   State<TierloomShell> createState() => _TierloomShellState();
@@ -219,6 +245,7 @@ class _TierloomShellState extends State<TierloomShell> {
   int _selectedIndex = 0;
   _ProfileMenuDestination? _menuDestination;
   String? _discoverPostId;
+  String? _spotlightReelId;
   bool _isInboxOpen = false;
   bool _isDiscoverChromeVisible = true;
 
@@ -226,6 +253,8 @@ class _TierloomShellState extends State<TierloomShell> {
   void initState() {
     super.initState();
     _discoverPostId = widget.initialDiscoverPostId;
+    _spotlightReelId = widget.initialSpotlightReelId;
+    if (_spotlightReelId != null) _selectedIndex = 1;
   }
 
   @override
@@ -253,7 +282,7 @@ class _TierloomShellState extends State<TierloomShell> {
           onDestinationSelected: _handleProfileMenuSelection,
         ),
         body: _body,
-        floatingActionButton: _shouldShowBottomNavigation
+        floatingActionButton: _shouldShowCreateFab
             ? FloatingActionButton(
                 onPressed: _openCreatePostComposer,
                 tooltip: 'Post new content',
@@ -275,12 +304,13 @@ class _TierloomShellState extends State<TierloomShell> {
               data: isSpotlightActive
                   ? NavigationBarThemeData(
                       backgroundColor: Colors.black,
-                      indicatorColor: Colors.white.withValues(alpha: 0.14),
+                      indicatorColor: Colors.transparent,
                       iconTheme: WidgetStateProperty.resolveWith(
                         (states) => IconThemeData(
                           color: states.contains(WidgetState.selected)
                               ? Colors.white
                               : Colors.white70,
+                          size: states.contains(WidgetState.selected) ? 32 : 30,
                         ),
                       ),
                       labelTextStyle: WidgetStateProperty.resolveWith(
@@ -292,7 +322,25 @@ class _TierloomShellState extends State<TierloomShell> {
                         ),
                       ),
                     )
-                  : const NavigationBarThemeData(),
+                  : NavigationBarThemeData(
+                      indicatorColor: Colors.transparent,
+                      iconTheme: WidgetStateProperty.resolveWith(
+                        (states) => IconThemeData(
+                          color: states.contains(WidgetState.selected)
+                              ? AppColors.secondary
+                              : AppColors.textSecondaryDark,
+                          size: states.contains(WidgetState.selected) ? 32 : 30,
+                        ),
+                      ),
+                      labelTextStyle: WidgetStateProperty.resolveWith(
+                        (states) => AppTextStyles.labelSmall.copyWith(
+                          color: states.contains(WidgetState.selected)
+                              ? AppColors.secondary
+                              : AppColors.textSecondaryDark,
+                          letterSpacing: 0,
+                        ),
+                      ),
+                    ),
               child: NavigationBar(
                 selectedIndex: _selectedIndex,
                 onDestinationSelected: _handleBottomDestinationSelected,
@@ -310,6 +358,7 @@ class _TierloomShellState extends State<TierloomShell> {
       _menuDestination != null ||
       _isInboxOpen ||
       _discoverPostId != null ||
+      _spotlightReelId != null ||
       _selectedIndex != 0;
 
   void _handleShellBack() {
@@ -328,6 +377,11 @@ class _TierloomShellState extends State<TierloomShell> {
       return;
     }
 
+    if (_spotlightReelId != null) {
+      setState(() => _spotlightReelId = null);
+      return;
+    }
+
     if (_selectedIndex != 0) {
       setState(() {
         _selectedIndex = 0;
@@ -343,6 +397,11 @@ class _TierloomShellState extends State<TierloomShell> {
             _menuDestination != null ||
             _isDiscoverChromeVisible;
 
+  bool get _shouldShowCreateFab =>
+      _shouldShowBottomNavigation &&
+      !(_selectedIndex == 0 && _menuDestination == null && !_isInboxOpen) &&
+      !(_selectedIndex == 1 && _menuDestination == null && !_isInboxOpen);
+
   _ProfileMenuDestination get _activeProfileDestination {
     if (_menuDestination != null) {
       return _menuDestination!;
@@ -357,6 +416,7 @@ class _TierloomShellState extends State<TierloomShell> {
       _isInboxOpen = false;
       _isDiscoverChromeVisible = true;
       if (index == 0) _discoverPostId = null;
+      if (index != 1) _spotlightReelId = null;
     });
   }
 
@@ -377,9 +437,13 @@ class _TierloomShellState extends State<TierloomShell> {
           onChromeVisibilityChanged: _handleDiscoverChromeVisibilityChanged,
           actionController: _discoverActionController,
           onOpenInbox: _openInbox,
+          onCreate: _openCreatePostComposer,
         );
       case 1:
-        return const SpotlightScreen();
+        return SpotlightScreen(
+          initialReelId: _spotlightReelId,
+          onCreate: _openInstagramPostCreator,
+        );
       case 2:
         return isWorkspaceRole(authSessionStore.user?.systemRole)
             ? const WorkspaceScreen()
@@ -392,6 +456,7 @@ class _TierloomShellState extends State<TierloomShell> {
       onChromeVisibilityChanged: _handleDiscoverChromeVisibilityChanged,
       actionController: _discoverActionController,
       onOpenInbox: _openInbox,
+      onCreate: _openCreatePostComposer,
     );
   }
 
@@ -440,7 +505,19 @@ class _TierloomShellState extends State<TierloomShell> {
     });
   }
 
-  void _openCreatePostComposer() {
+  Future<void> _openCreatePostComposer() async {
+    final destination = await ContentCreateSheet.show(context);
+    if (!mounted || destination == null) return;
+
+    switch (destination) {
+      case ContentCreateDestination.discover:
+        _openDiscoverComposer();
+      case ContentCreateDestination.reel:
+        await _openReelComposer();
+    }
+  }
+
+  void _openDiscoverComposer() {
     if (_selectedIndex == 0 && _menuDestination == null && !_isInboxOpen) {
       _discoverActionController.openPostComposer();
       return;
@@ -455,6 +532,48 @@ class _TierloomShellState extends State<TierloomShell> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _discoverActionController.openPostComposer();
     });
+  }
+
+  Future<void> _openReelComposer() async {
+    final repository = ReelApiService();
+    try {
+      final reel = await ReelComposerSheet.show(
+        context,
+        repository: repository,
+      );
+      if (!mounted || reel == null) return;
+      setState(() {
+        _selectedIndex = 1;
+        _menuDestination = null;
+        _isInboxOpen = false;
+        _isDiscoverChromeVisible = true;
+        _spotlightReelId = reel.id;
+      });
+    } finally {
+      repository.close();
+    }
+  }
+
+  Future<void> _openInstagramPostCreator() async {
+    final repository = DiscoverApiService();
+    try {
+      final post = await Navigator.of(context).push<DiscoverPost>(
+        MaterialPageRoute<DiscoverPost>(
+          builder: (_) => InstagramPostCreatorScreen(repository: repository),
+        ),
+      );
+      if (!mounted || post == null) return;
+      setState(() {
+        _selectedIndex = 0;
+        _menuDestination = null;
+        _isInboxOpen = false;
+        _isDiscoverChromeVisible = true;
+        _spotlightReelId = null;
+        _discoverPostId = post.id;
+      });
+    } finally {
+      repository.close();
+    }
   }
 
   Widget get _body {
