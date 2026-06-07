@@ -1998,14 +1998,12 @@ class _SpotlightCreatorInfo extends StatelessWidget {
           children: [
             GestureDetector(
               onTap: onPreview,
-              child: _GradientAvatarRing(
-                child: DiscoverAvatar(
-                  name: reel.actorName,
-                  imageUrl: reel.actorAvatarUrl,
-                  size: 44,
-                  colors: DiscoverColors.of(context),
-                  tone: DiscoverTone.cyan,
-                ),
+              child: DiscoverAvatar(
+                name: reel.actorName,
+                imageUrl: reel.actorAvatarUrl,
+                size: 38,
+                colors: DiscoverColors.of(context),
+                tone: DiscoverTone.cyan,
               ),
             ),
             const SizedBox(width: 10),
@@ -2027,8 +2025,8 @@ class _SpotlightCreatorInfo extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: AppTextStyles.titleMedium.copyWith(
                                 color: Colors.white,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
                                 letterSpacing: 0,
                                 shadows: const [
                                   Shadow(color: Colors.black54, blurRadius: 6),
@@ -2065,7 +2063,7 @@ class _SpotlightCreatorInfo extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyles.bodySmall.copyWith(
                         color: Colors.white.withValues(alpha: 0.86),
-                        fontSize: 13,
+                        fontSize: 12,
                         letterSpacing: 0,
                         shadows: const [
                           Shadow(color: Colors.black54, blurRadius: 5),
@@ -2085,7 +2083,7 @@ class _SpotlightCreatorInfo extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: AppTextStyles.bodyMedium.copyWith(
             color: Colors.white,
-            fontSize: 15,
+            fontSize: 14,
             height: 1.28,
             letterSpacing: 0,
             shadows: const [Shadow(color: Colors.black54, blurRadius: 7)],
@@ -2106,18 +2104,7 @@ class _SpotlightCreatorInfo extends StatelessWidget {
           ),
           const SizedBox(height: 7),
         ],
-        Row(
-          children: [
-            Expanded(
-              child: _AudioLine(
-                label: '${reel.actorName} • Original audio',
-                onTap: onPreview,
-              ),
-            ),
-            const SizedBox(width: 10),
-            _AudioTile(reel: reel),
-          ],
-        ),
+
         if (showBrandTools) ...[
           const SizedBox(height: 8),
           Wrap(
@@ -2135,37 +2122,7 @@ class _SpotlightCreatorInfo extends StatelessWidget {
   }
 }
 
-class _GradientAvatarRing extends StatelessWidget {
-  const _GradientAvatarRing({required this.child});
 
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(2.5),
-      decoration: const BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: LinearGradient(
-          colors: [
-            Color(0xFFFFD600),
-            Color(0xFFFF7A00),
-            Color(0xFFFF0069),
-            Color(0xFF7638FA),
-          ],
-        ),
-      ),
-      child: Container(
-        padding: const EdgeInsets.all(2),
-        decoration: const BoxDecoration(
-          color: Colors.black,
-          shape: BoxShape.circle,
-        ),
-        child: child,
-      ),
-    );
-  }
-}
 
 class _FollowPill extends StatelessWidget {
   const _FollowPill({
@@ -2180,22 +2137,25 @@ class _FollowPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return OutlinedButton(
-      onPressed: isPending ? null : onFollow,
-      style: OutlinedButton.styleFrom(
-        foregroundColor: Colors.white,
-        disabledForegroundColor: Colors.white60,
-        side: const BorderSide(color: Colors.white, width: 1.2),
-        visualDensity: VisualDensity.compact,
-        minimumSize: const Size(78, 34),
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        textStyle: AppTextStyles.labelLarge.copyWith(
-          fontWeight: FontWeight.w800,
-          letterSpacing: 0,
+    return SizedBox(
+      height: 26,
+      child: OutlinedButton(
+        onPressed: isPending ? null : onFollow,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: Colors.white,
+          disabledForegroundColor: Colors.white60,
+          side: const BorderSide(color: Colors.white, width: 1.0),
+          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+          textStyle: AppTextStyles.labelLarge.copyWith(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0,
+          ),
         ),
+        child: Text(isFollowing ? 'Following' : 'Follow'),
       ),
-      child: Text(isFollowing ? 'Following' : 'Follow'),
     );
   }
 }
