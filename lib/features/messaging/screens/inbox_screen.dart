@@ -454,10 +454,10 @@ class _FilterChipsRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 40,
+      height: 38,
       child: ListView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.symmetric(horizontal: 20),
         children: InboxFilter.values.map((filter) {
           final isActive = filter == activeFilter;
           return Padding(
@@ -466,13 +466,12 @@ class _FilterChipsRow extends StatelessWidget {
               onTap: () => onFilterChanged(filter),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 160),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 6,
-                ),
+                height: 32,
+                alignment: Alignment.center,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
                 decoration: BoxDecoration(
                   color: isActive ? colors.primary : colors.surfaceElevated,
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(16),
                   border: isActive ? null : Border.all(color: colors.border),
                 ),
                 child: Text(
@@ -482,6 +481,7 @@ class _FilterChipsRow extends StatelessWidget {
                         ? colors.onUnreadBadge
                         : colors.textSecondary,
                     fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
+                    height: 1,
                     letterSpacing: 0,
                   ),
                 ),

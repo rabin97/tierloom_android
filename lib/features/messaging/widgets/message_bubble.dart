@@ -209,108 +209,162 @@ class _OfferCardBubble extends StatelessWidget {
     final isOffer = message.messageKind == MessageKind.offerCard;
     final offer = message.offer;
 
+    final bgColor = isMe ? colors.outgoingBubble : colors.incomingBubble;
+    final textColor = isMe ? colors.onOutgoingBubble : colors.onIncomingBubble;
+    final mutedTextColor = isMe 
+        ? colors.onOutgoingBubble.withValues(alpha: 0.8)
+        : colors.onIncomingBubble.withValues(alpha: 0.6);
+
+    const radius = Radius.circular(18);
+    const sharpRadius = Radius.circular(4);
+
+    final bubbleRadius = isMe
+        ? const BorderRadius.only(
+            topLeft: radius,
+            topRight: radius,
+            bottomLeft: radius,
+            bottomRight: sharpRadius,
+          )
+        : const BorderRadius.only(
+            topLeft: radius,
+            topRight: radius,
+            bottomLeft: sharpRadius,
+            bottomRight: radius,
+          );
+
     return Padding(
       padding: EdgeInsets.only(
-        left: isMe ? 40 : 12,
-        right: isMe ? 12 : 40,
-        bottom: 2,
+        left: isMe ? 60 : 12,
+        right: isMe ? 12 : 60,
+        bottom: 4,
       ),
       child: Align(
         alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
         child: Container(
-          constraints: const BoxConstraints(maxWidth: 300),
+          constraints: const BoxConstraints(maxWidth: 280),
           decoration: BoxDecoration(
-            color: colors.offerCard,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: colors.offerCardBorder),
+            color: bgColor,
+            borderRadius: bubbleRadius,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.05),
+                blurRadius: 5,
+                offset: const Offset(0, 2),
+              ),
+            ],
           ),
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 // Header row
                 Row(
                   children: [
                     Container(
-                      width: 32,
-                      height: 32,
+                      width: 36,
+                      height: 36,
                       decoration: BoxDecoration(
-                        color: colors.primary.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(8),
+                        color: isMe 
+                            ? Colors.white.withValues(alpha: 0.2)
+                            : colors.primary.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(10),
                       ),
                       child: Icon(
                         isOffer
-                            ? Icons.handshake_outlined
-                            : Icons.upload_file_outlined,
-                        size: 17,
-                        color: colors.primary,
+                            ? Icons.handshake_rounded
+                            : Icons.check_circle_outline_rounded,
+                        size: 20,
+                        color: isMe ? Colors.white : colors.primary,
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Text(
-                      isOffer ? 'Offer' : 'Deliverable',
-                      style: AppTextStyles.titleSmall.copyWith(
-                        color: colors.onOfferCard,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        isOffer ? 'Offer Details' : 'Deliverable Details',
+                        style: AppTextStyles.titleSmall.copyWith(
+                          color: textColor,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0,
+                        ),
                       ),
                     ),
-                    if (offer != null) ...[
-                      const Spacer(),
-                      _OfferStatusChip(
-                        status: offer.status,
-                        colors: colors,
-                      ),
-                    ],
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 14),
 
                 // Description
                 Text(
                   message.content.isNotEmpty
                       ? message.content
-                      : (offer?.description ?? 'No description'),
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.bodySmall.copyWith(
-                    color: colors.onOfferCard.withValues(alpha: 0.8),
+                      : (offer?.description ?? 'No description provided.'),
+                  style: AppTextStyles.bodyMedium.copyWith(
+                    color: textColor.withValues(alpha: 0.9),
                     letterSpacing: 0,
                     height: 1.4,
                   ),
                 ),
+                const SizedBox(height: 16),
 
-                // Amount
-                if (offer != null && offer.finalAmount > 0) ...[
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.payments_outlined,
-                        size: 14,
-                        color: colors.primary,
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        offer.formattedAmount,
-                        style: AppTextStyles.labelLarge.copyWith(
-                          color: colors.primary,
-                          letterSpacing: 0,
+                // Amount & Status Row
+                if (offer != null)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: isMe 
+                          ? Colors.white.withValues(alpha: 0.15)
+                          : colors.surface,
+                      borderRadius: BorderRadius.circular(10),
+                      border: isMe 
+                          ? null 
+                          : Border.all(color: colors.border),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          offer.finalAmount > 0 
+                              ? offer.formattedAmount 
+                              : 'Custom',
+                          style: AppTextStyles.titleMedium.copyWith(
+                            color: textColor,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0,
+                          ),
                         ),
-                      ),
-                    ],
+                        _OfferStatusText(
+                          status: offer.status,
+                          isMe: isMe,
+                          colors: colors,
+                        ),
+                      ],
+                    ),
                   ),
-                ],
 
                 // Timestamp
                 const SizedBox(height: 8),
-                Text(
-                  messagingTimeLabel(message.createdAt),
-                  style: AppTextStyles.labelSmall.copyWith(
-                    color: colors.textTertiary,
-                    fontSize: 10,
-                    letterSpacing: 0,
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        messagingTimeLabel(message.createdAt),
+                        style: AppTextStyles.labelSmall.copyWith(
+                          color: mutedTextColor,
+                          fontSize: 10,
+                          letterSpacing: 0,
+                        ),
+                      ),
+                      if (isMe) ...[
+                        const SizedBox(width: 4),
+                        _DeliveryStatusIcon(
+                          status: message.status,
+                          colors: colors,
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ],
@@ -322,54 +376,57 @@ class _OfferCardBubble extends StatelessWidget {
   }
 }
 
-// ── Offer status chip ─────────────────────────────────────────────────────────
+// ── Offer status text ─────────────────────────────────────────────────────────
 
-class _OfferStatusChip extends StatelessWidget {
-  const _OfferStatusChip({required this.status, required this.colors});
+class _OfferStatusText extends StatelessWidget {
+  const _OfferStatusText({
+    required this.status,
+    required this.isMe,
+    required this.colors,
+  });
 
   final String status;
+  final bool isMe;
   final MessagingColors colors;
 
   @override
   Widget build(BuildContext context) {
-    final (label, bg, fg) = _statusStyle(status);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        label,
-        style: AppTextStyles.labelSmall.copyWith(
-          color: fg,
-          fontWeight: FontWeight.w600,
-          fontSize: 10,
-          letterSpacing: 0.2,
-        ),
-      ),
-    );
-  }
+    final String label;
+    final Color fg;
 
-  (String label, Color bg, Color fg) _statusStyle(String status) {
     switch (status.toUpperCase()) {
       case 'ACCEPTED':
-        return ('Accepted', const Color(0xFF166534), const Color(0xFF4ADE80));
+        label = 'Accepted';
+        fg = isMe ? Colors.white : const Color(0xFF10B981);
+        break;
       case 'PENDING_CREATOR':
       case 'PENDING_BRAND':
-        return ('Pending', const Color(0xFF78350F), const Color(0xFFFACC15));
+        label = 'Pending';
+        fg = isMe ? Colors.white70 : const Color(0xFFF59E0B);
+        break;
       case 'REJECTED':
+      case 'EXPIRED':
       case 'ARCHIVED_STALEMATE':
-        return ('Rejected', const Color(0xFF7F1D1D), const Color(0xFFF87171));
+        label = status.toUpperCase() == 'EXPIRED' ? 'Expired' : 'Rejected';
+        fg = isMe ? Colors.white70 : const Color(0xFFEF4444);
+        break;
       case 'FUNDS_HELD':
-        return ('Live', const Color(0xFF1E3A5F), const Color(0xFF60A5FA));
+        label = 'Payment Secured';
+        fg = isMe ? Colors.white : const Color(0xFF3B82F6);
+        break;
       default:
-        return (
-          status.split('_').first,
-          colors.primaryMuted,
-          colors.primary,
-        );
+        label = status.split('_').first;
+        fg = isMe ? Colors.white70 : colors.textSecondary;
     }
+
+    return Text(
+      label,
+      style: AppTextStyles.labelMedium.copyWith(
+        color: fg,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 0,
+      ),
+    );
   }
 }
 

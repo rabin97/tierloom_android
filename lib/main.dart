@@ -425,6 +425,7 @@ class _TierloomShellState extends State<TierloomShell> with RouteAware {
 
   bool get _shouldShowCreateFab =>
       _shouldShowBottomNavigation &&
+      !_isInboxOpen &&
       !(_selectedIndex == 0 && _menuDestination == null && !_isInboxOpen) &&
       !(_selectedIndex == 1 && _menuDestination == null && !_isInboxOpen) &&
       !(_selectedIndex == 2 && _menuDestination == null && !_isInboxOpen) &&
@@ -465,7 +466,7 @@ class _TierloomShellState extends State<TierloomShell> with RouteAware {
           onChromeVisibilityChanged: _handleDiscoverChromeVisibilityChanged,
           actionController: _discoverActionController,
           onOpenInbox: _openInbox,
-          onCreate: _openCreatePostComposer,
+          onCreate: _openDiscoverComposer,
         );
       case 1:
         return SpotlightScreen(
@@ -485,7 +486,7 @@ class _TierloomShellState extends State<TierloomShell> with RouteAware {
       onChromeVisibilityChanged: _handleDiscoverChromeVisibilityChanged,
       actionController: _discoverActionController,
       onOpenInbox: _openInbox,
-      onCreate: _openCreatePostComposer,
+      onCreate: _openDiscoverComposer,
     );
   }
 
