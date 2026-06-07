@@ -9,11 +9,16 @@ import 'package:video_player/video_player.dart';
 
 import '../../core/network/api_exception.dart';
 import '../../core/theme/app_text_styles.dart';
-import '../auth/data/auth_session_store.dart';
 import '../discover/data/discover_api_service.dart';
 import '../discover/data/discover_models.dart';
-import '../discover/utils/discover_colors.dart';
-import '../discover/widgets/discover_avatar.dart';
+
+const _creatorBackground = Color(0xFF0B0F14);
+const _creatorCard = Color(0xFF232730);
+const _creatorBorder = Color(0x1FFFFFFF);
+const _creatorPurple = Color(0xFF4F5BFF);
+const _creatorViolet = Color(0xFF5B6CFF);
+const _creatorText = Colors.white;
+const _creatorMuted = Color(0xFFA4ABB7);
 
 class InstagramPostCreatorScreen extends StatefulWidget {
   const InstagramPostCreatorScreen({super.key, required this.repository});
@@ -380,17 +385,77 @@ class _CreatePostDetailsScreenState extends State<CreatePostDetailsScreen> {
   static const _captionLimit = 2200;
 
   final _captionController = TextEditingController();
-  bool _allowComments = true;
   _PostVisibility _visibility = _PostVisibility.public;
+  bool _allowLikes = true;
+  bool _allowComments = true;
+  bool _allowSharing = true;
   bool _isPublishing = false;
   double? _progress;
   String _progressLabel = '';
   String? _error;
 
   @override
+  void initState() {
+    super.initState();
+    _captionController.addListener(_handleCaptionChanged);
+  }
+
+  @override
   void dispose() {
+    _captionController.removeListener(_handleCaptionChanged);
     _captionController.dispose();
     super.dispose();
+  }
+
+  void _handleCaptionChanged() => setState(() {});
+
+  void _insertCaptionToken(String token) {
+    final value = _captionController.value;
+    final needsSpace =
+        value.text.isNotEmpty && !RegExp(r'\s$').hasMatch(value.text);
+    final insertion = '${needsSpace ? ' ' : ''}$token ';
+    final text = value.text.replaceRange(
+      value.selection.start < 0 ? value.text.length : value.selection.start,
+      value.selection.end < 0 ? value.text.length : value.selection.end,
+      insertion,
+    );
+    final offset =
+        (value.selection.start < 0
+            ? value.text.length
+            : value.selection.start) +
+        insertion.length;
+    _captionController.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: offset),
+    );
+  }
+
+  Future<void> _openAudienceSelector() async {
+    final selection = await Navigator.of(context).push<_PostVisibility>(
+      MaterialPageRoute<_PostVisibility>(
+        builder: (_) => _AudienceSelectionScreen(value: _visibility),
+      ),
+    );
+    if (!mounted || selection == null) return;
+    setState(() => _visibility = selection);
+  }
+
+  Future<void> _openMoreOptions() async {
+    final result = await Navigator.of(context).push<_MoreOptionsResult>(
+      MaterialPageRoute(
+        builder: (_) => CreatePostMoreOptionsScreen(
+          allowLikes: _allowLikes,
+          allowComments: _allowComments,
+          allowSharing: _allowSharing,
+        ),
+      ),
+    );
+    if (!mounted || result == null) return;
+    setState(() {
+      _allowLikes = result.allowLikes;
+      _allowComments = result.allowComments;
+      _allowSharing = result.allowSharing;
+    });
   }
 
   Future<void> _share() async {
@@ -449,13 +514,17 @@ class _CreatePostDetailsScreenState extends State<CreatePostDetailsScreen> {
 
       setState(() {
         _progress = 0.82;
-        _progressLabel = 'Publishing post...';
+        _progressLabel = widget.media.isVideo
+            ? 'Publishing reel...'
+            : 'Publishing post...';
       });
       final post = await widget.repository.createPost(draft);
       if (!mounted) return;
       setState(() {
         _progress = 1;
-        _progressLabel = 'Post published successfully.';
+        _progressLabel = widget.media.isVideo
+            ? 'Reel published successfully.'
+            : 'Post published successfully.';
       });
       widget.onPublished(post);
     } on ApiException catch (error) {
@@ -471,112 +540,749 @@ class _CreatePostDetailsScreenState extends State<CreatePostDetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = DiscoverColors.of(context);
-    final user = authSessionStore.user;
-
     return Scaffold(
-      backgroundColor: colors.background,
+      backgroundColor: _creatorBackground,
+      appBar: AppBar(
+        backgroundColor: _creatorBackground,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 28),
+          onPressed: () => Navigator.of(context).maybePop(),
+        ),
+        title: Text(
+          'New post',
+          style: AppTextStyles.headlineSmall.copyWith(
+            color: Colors.white,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        centerTitle: true,
+      ),
       body: SafeArea(
         child: Column(
           children: [
-            _CreatorTopBar(
-              title: 'New post',
-              trailingLabel: 'Share',
-              dark: false,
-              onClose: () => Navigator.of(context).maybePop(),
-              onTrailing: _isPublishing ? null : _share,
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.only(bottom: 16),
+                children: [
+                  _ComposeMediaPreview(media: widget.media),
+                  const SizedBox(height: 12),
+                  _CaptionComposerCard(
+                    controller: _captionController,
+                    limit: _captionLimit,
+                    onInsertToken: _insertCaptionToken,
+                  ),
+                  const Divider(color: _creatorBorder, thickness: 1, height: 24),
+                  _InstagramOptionRow(
+                    icon: Icons.music_note_rounded,
+                    label: 'Add audio',
+                    onTap: null,
+                    trailing: Text(
+                      'Coming soon',
+                      style: AppTextStyles.bodyMedium.copyWith(
+                        color: const Color(0xFF8E8E8E),
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+                  _InstagramOptionRow(
+                    icon: Icons.person_outline_rounded,
+                    label: 'Tag people',
+                    onTap: null,
+                    trailing: Text(
+                      'Coming soon',
+                      style: AppTextStyles.bodyMedium.copyWith(
+                        color: const Color(0xFF8E8E8E),
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+                  _InstagramOptionRow(
+                    icon: Icons.location_on_outlined,
+                    label: 'Add location',
+                    onTap: null,
+                    trailing: Text(
+                      'Coming soon',
+                      style: AppTextStyles.bodyMedium.copyWith(
+                        color: const Color(0xFF8E8E8E),
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+                  const Divider(color: _creatorBorder, thickness: 1, height: 24),
+                  _AudienceSummaryCard(
+                    value: _visibility,
+                    onTap: _openAudienceSelector,
+                  ),
+                  _InstagramOptionRow(
+                    icon: Icons.more_horiz_rounded,
+                    label: 'More options',
+                    onTap: _openMoreOptions,
+                  ),
+                  if (_progress != null) ...[
+                    const SizedBox(height: 20),
+                    _PublishingProgressCard(
+                      label: _progressLabel,
+                      progress: _progress,
+                    ),
+                  ],
+                  if (_error != null) ...[
+                    const SizedBox(height: 16),
+                    _ErrorPanel(message: _error!),
+                  ],
+                  const SizedBox(height: 96),
+                ],
+              ),
+            ),
+            _StickyPublishFooter(
+              isPublishing: _isPublishing,
+              onShare: _isPublishing ? null : _share,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ComposeMediaPreview extends StatefulWidget {
+  const _ComposeMediaPreview({required this.media});
+
+  final CreatorMedia media;
+
+  @override
+  State<_ComposeMediaPreview> createState() => _ComposeMediaPreviewState();
+}
+
+class _ComposeMediaPreviewState extends State<_ComposeMediaPreview> {
+  VideoPlayerController? _controller;
+  Future<void>? _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _setupVideo();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ComposeMediaPreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.media.id == widget.media.id) return;
+    _controller?.dispose();
+    _controller = null;
+    _future = null;
+    _setupVideo();
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _setupVideo() async {
+    if (!widget.media.isVideo) return;
+    final file = await widget.media.file();
+    if (!mounted || file == null) return;
+    final controller = VideoPlayerController.file(file);
+    _controller = controller;
+    _future = controller.initialize().then((_) async {
+      await controller.setLooping(true);
+      await controller.setVolume(0);
+      await controller.play();
+      if (mounted) setState(() {});
+    });
+    setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.45,
+      ),
+      decoration: const BoxDecoration(color: Colors.black),
+      clipBehavior: Clip.antiAlias,
+      child: _mediaContent(),
+    );
+  }
+
+  Widget _mediaContent() {
+    if (!widget.media.isVideo) {
+      return _MediaImage(media: widget.media, fit: BoxFit.cover);
+    }
+
+    final controller = _controller;
+    if (controller == null) {
+      return _MediaImage(media: widget.media, fit: BoxFit.cover);
+    }
+
+    return FutureBuilder<void>(
+      future: _future,
+      builder: (context, _) {
+        if (!controller.value.isInitialized) {
+          return _MediaImage(media: widget.media, fit: BoxFit.cover);
+        }
+        final size = controller.value.size;
+        return FittedBox(
+          fit: BoxFit.cover,
+          child: SizedBox(
+            width: size.width,
+            height: size.height,
+            child: VideoPlayer(controller),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _CaptionComposerCard extends StatelessWidget {
+  const _CaptionComposerCard({
+    required this.controller,
+    required this.limit,
+    required this.onInsertToken,
+  });
+
+  final TextEditingController controller;
+  final int limit;
+  final ValueChanged<String> onInsertToken;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: controller,
+      maxLength: limit,
+      minLines: 1,
+      maxLines: 5,
+      textInputAction: TextInputAction.newline,
+      keyboardType: TextInputType.multiline,
+      style: AppTextStyles.bodyLarge.copyWith(
+        color: Colors.white,
+        fontSize: 16,
+        fontWeight: FontWeight.w400,
+      ),
+      cursorColor: Colors.blue,
+      decoration: InputDecoration(
+        hintText: 'Add a caption...',
+        hintStyle: AppTextStyles.bodyLarge.copyWith(
+          color: const Color(0xFF8E8E8E),
+          fontSize: 16,
+          fontWeight: FontWeight.w400,
+        ),
+        counterText: '',
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+        filled: false,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      ),
+    );
+  }
+}
+
+class _AudienceSummaryCard extends StatelessWidget {
+  const _AudienceSummaryCard({required this.value, required this.onTap});
+
+  final _PostVisibility value;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return _InstagramOptionRow(
+      icon: Icons.public_rounded,
+      label: 'Audience',
+      value: value.title,
+      onTap: onTap,
+    );
+  }
+}
+
+class _AudienceSelectionScreen extends StatelessWidget {
+  const _AudienceSelectionScreen({required this.value});
+
+  final _PostVisibility value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: _creatorBackground,
+      body: SafeArea(
+        child: Column(
+          children: [
+            SizedBox(
+              height: 62,
+              child: Row(
+                children: [
+                  IconButton(
+                    onPressed: () => Navigator.of(context).maybePop(),
+                    icon: const Icon(
+                      Icons.arrow_back_rounded,
+                      color: _creatorText,
+                      size: 30,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    'Audience',
+                    style: AppTextStyles.headlineSmall.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
             ),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                padding: const EdgeInsets.symmetric(vertical: 8),
                 children: [
-                  if (user != null)
-                    Row(
-                      children: [
-                        DiscoverAvatar(
-                          name: user.displayName.isEmpty
-                              ? user.username
-                              : user.displayName,
-                          imageUrl: user.avatarUrl,
-                          size: 42,
-                          colors: colors,
-                          tone: DiscoverTone.cyan,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            user.displayName.isEmpty
-                                ? '@${user.username}'
-                                : user.displayName,
-                            style: AppTextStyles.titleSmall.copyWith(
-                              color: colors.textPrimary,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  const SizedBox(height: 14),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: _DetailsPreview(media: widget.media),
-                  ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: _captionController,
-                    maxLength: _captionLimit,
-                    minLines: 3,
-                    maxLines: 8,
-                    decoration: InputDecoration(
-                      hintText: 'Write a caption...',
-                      filled: true,
-                      fillColor: colors.searchFill,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide(color: colors.border),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide(color: colors.border),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    child: Text(
+                      'Who can see your reel',
+                      style: AppTextStyles.titleMedium.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 16,
                       ),
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  _SettingsRow(
-                    title: 'Post type',
-                    value: widget.media.isVideo ? 'Video Post' : 'Photo Post',
+                  _AudienceSelectionRow(
+                    option: _PostVisibility.public,
+                    selected: value == _PostVisibility.public,
                   ),
-                  const SizedBox(height: 8),
-                  _VisibilityPicker(
-                    value: _visibility,
-                    onChanged: (value) {
-                      if (value == null) return;
-                      setState(() => _visibility = value);
-                    },
+                  _AudienceSelectionRow(
+                    option: _PostVisibility.followers,
+                    selected: value == _PostVisibility.followers,
                   ),
-                  const SizedBox(height: 8),
-                  SwitchListTile.adaptive(
-                    value: _allowComments,
-                    onChanged: (value) =>
-                        setState(() => _allowComments = value),
-                    title: const Text('Allow Comments'),
-                    contentPadding: EdgeInsets.zero,
+                  _AudienceSelectionRow(
+                    option: _PostVisibility.connections,
+                    selected: value == _PostVisibility.connections,
                   ),
-                  if (_progress != null) ...[
-                    const SizedBox(height: 12),
-                    Text(_progressLabel),
-                    const SizedBox(height: 8),
-                    LinearProgressIndicator(value: _progress),
-                  ],
-                  if (_error != null) ...[
-                    const SizedBox(height: 12),
-                    _ErrorPanel(message: _error!),
-                  ],
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                    child: Text(
+                      'This does not affect your account privacy or change your default sharing preferences.',
+                      style: AppTextStyles.bodyMedium.copyWith(
+                        color: const Color(0xFF8E8E8E),
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AudienceSelectionRow extends StatelessWidget {
+  const _AudienceSelectionRow({required this.option, required this.selected});
+
+  final _PostVisibility option;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: () => Navigator.of(context).pop(option),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: option.iconBackground,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(option.icon, color: Colors.white, size: 20),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    option.title,
+                    style: AppTextStyles.titleMedium.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 16,
+                    ),
+                  ),
+                  if (option.subtitle.isNotEmpty) ...[
+                    const SizedBox(height: 1),
+                    Text(
+                      option.subtitle,
+                      style: AppTextStyles.bodyMedium.copyWith(
+                        color: const Color(0xFF8E8E8E),
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 16),
+            _LargeRadio(selected: selected),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LargeRadio extends StatelessWidget {
+  const _LargeRadio({required this.selected});
+
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 24,
+      height: 24,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: selected ? Colors.white : const Color(0xFF8E8E8E),
+          width: 2,
+        ),
+      ),
+      child: selected
+          ? Center(
+              child: Container(
+                width: 12,
+                height: 12,
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            )
+          : null,
+    );
+  }
+}
+
+class _AudioSection extends StatelessWidget {
+  const _AudioSection();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _InstagramOptionRow(
+            icon: Icons.music_note_rounded,
+            label: 'Add audio',
+            onTap: () {},
+          ),
+          SizedBox(
+            height: 36,
+            child: ListView(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              scrollDirection: Axis.horizontal,
+              children: const [
+                _AudioSuggestionChip(
+                  label: 'Vibes · Jaiye Sajana',
+                  colors: [Color(0xFF243B55), Color(0xFF141E30)],
+                ),
+                SizedBox(width: 8),
+                _AudioSuggestionChip(
+                  label: 'Jeet Gaane · Remix',
+                  colors: [Color(0xFFE96443), Color(0xFF904E95)],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AudioSuggestionChip extends StatelessWidget {
+  const _AudioSuggestionChip({required this.label, required this.colors});
+
+  final String label;
+  final List<Color> colors;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 240),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1A1F26),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: _creatorBorder),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(gradient: LinearGradient(colors: colors)),
+            child: const Icon(Icons.music_note_rounded, color: Colors.white, size: 18),
+          ),
+          Flexible(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.labelLarge.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _InstagramOptionRow extends StatelessWidget {
+  const _InstagramOptionRow({
+    required this.icon,
+    required this.label,
+    this.value,
+    this.subtitle,
+    this.trailing,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final String? value;
+  final String? subtitle;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasSubtitle = subtitle?.isNotEmpty == true;
+    final row = Padding(
+      padding: EdgeInsets.fromLTRB(16, 14, 16, hasSubtitle ? 4 : 14),
+      child: Row(
+        children: [
+          Icon(icon, color: Colors.white, size: 24),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyles.titleMedium.copyWith(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.w400,
+              ),
+            ),
+          ),
+          if (value != null) ...[
+            const SizedBox(width: 8),
+            Text(
+              value!,
+              style: AppTextStyles.titleMedium.copyWith(
+                color: const Color(0xFF8E8E8E),
+                fontSize: 16,
+                fontWeight: FontWeight.w400,
+              ),
+            ),
+          ],
+          const SizedBox(width: 12),
+          trailing ??
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: Color(0xFF8E8E8E),
+                size: 24,
+              ),
+        ],
+      ),
+    );
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            row,
+            if (hasSubtitle)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(56, 0, 16, 14),
+                child: Text(
+                  subtitle!,
+                  style: AppTextStyles.bodyMedium.copyWith(
+                    color: const Color(0xFF8E8E8E),
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PublishingProgressCard extends StatelessWidget {
+  const _PublishingProgressCard({required this.label, required this.progress});
+
+  final String label;
+  final double? progress;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 32),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: AppTextStyles.titleSmall.copyWith(
+              color: _creatorText,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0,
+            ),
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 7,
+              backgroundColor: Colors.white.withValues(alpha: 0.08),
+              color: _creatorViolet,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StickyPublishFooter extends StatelessWidget {
+  const _StickyPublishFooter({
+    required this.isPublishing,
+    required this.onShare,
+  });
+
+  final bool isPublishing;
+  final VoidCallback? onShare;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(32, 12, 32, 16),
+      decoration: BoxDecoration(
+        color: _creatorBackground.withValues(alpha: 0.96),
+        border: const Border(top: BorderSide(color: _creatorBorder)),
+      ),
+      child: _InstagramShareButton(isPublishing: isPublishing, onTap: onShare),
+    );
+  }
+}
+
+class _InstagramShareButton extends StatelessWidget {
+  const _InstagramShareButton({
+    required this.isPublishing,
+    required this.onTap,
+  });
+
+  final bool isPublishing;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Opacity(
+      opacity: onTap == null ? 0.62 : 1,
+      child: FilledButton(
+        onPressed: onTap,
+        style: FilledButton.styleFrom(
+          minimumSize: const Size.fromHeight(56),
+          backgroundColor: _creatorPurple,
+          foregroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+        child: isPublishing
+            ? const SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.5,
+                  color: Colors.white,
+                ),
+              )
+            : Text(
+                'Share',
+                style: AppTextStyles.titleMedium.copyWith(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0,
+                ),
+              ),
+      ),
+    );
+  }
+}
+
+class _TokenChip extends StatelessWidget {
+  const _TokenChip({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white.withValues(alpha: 0.1),
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: Colors.white, size: 16),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: AppTextStyles.labelLarge.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -590,6 +1296,8 @@ class _CreatorTopBar extends StatelessWidget {
     required this.dark,
     required this.onClose,
     required this.onTrailing,
+    this.useBackIcon = false,
+    this.showTrailing = true,
   });
 
   final String title;
@@ -597,40 +1305,50 @@ class _CreatorTopBar extends StatelessWidget {
   final bool dark;
   final VoidCallback onClose;
   final VoidCallback? onTrailing;
+  final bool useBackIcon;
+  final bool showTrailing;
 
   @override
   Widget build(BuildContext context) {
     final foreground = dark ? Colors.white : null;
     return SizedBox(
-      height: 64,
+      height: useBackIcon ? 76 : 66,
       child: Row(
         children: [
           IconButton(
             onPressed: onClose,
-            icon: Icon(Icons.close_rounded, color: foreground, size: 34),
+            padding: const EdgeInsets.only(left: 24, right: 12),
+            constraints: const BoxConstraints(minWidth: 64, minHeight: 56),
+            icon: Icon(
+              useBackIcon ? Icons.arrow_back_rounded : Icons.close_rounded,
+              color: foreground,
+              size: useBackIcon ? 36 : 34,
+            ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 16),
           Expanded(
             child: Text(
               title,
-              style: AppTextStyles.headlineSmall.copyWith(
+              style: AppTextStyles.headlineMedium.copyWith(
                 color: foreground,
-                fontWeight: FontWeight.w900,
+                fontSize: useBackIcon ? 30 : 24,
+                fontWeight: FontWeight.w700,
                 letterSpacing: 0,
               ),
             ),
           ),
-          TextButton(
-            onPressed: onTrailing,
-            child: Text(
-              trailingLabel,
-              style: AppTextStyles.titleMedium.copyWith(
-                color: const Color(0xFF7C8CFF),
-                fontWeight: FontWeight.w900,
-                letterSpacing: 0,
+          if (showTrailing)
+            TextButton(
+              onPressed: onTrailing,
+              child: Text(
+                trailingLabel,
+                style: AppTextStyles.titleMedium.copyWith(
+                  color: const Color(0xFF7C8CFF),
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 0,
+                ),
               ),
             ),
-          ),
           const SizedBox(width: 8),
         ],
       ),
@@ -1086,81 +1804,6 @@ class _AssetThumbnailState extends State<_AssetThumbnail> {
   }
 }
 
-class _DetailsPreview extends StatefulWidget {
-  const _DetailsPreview({required this.media});
-
-  final CreatorMedia media;
-
-  @override
-  State<_DetailsPreview> createState() => _DetailsPreviewState();
-}
-
-class _DetailsPreviewState extends State<_DetailsPreview> {
-  VideoPlayerController? _controller;
-  Future<void>? _future;
-
-  @override
-  void initState() {
-    super.initState();
-    _setupVideo();
-  }
-
-  @override
-  void dispose() {
-    _controller?.dispose();
-    super.dispose();
-  }
-
-  Future<void> _setupVideo() async {
-    if (!widget.media.isVideo) return;
-    final file = await widget.media.file();
-    if (!mounted || file == null) return;
-    final controller = VideoPlayerController.file(file);
-    _controller = controller;
-    _future = controller.initialize().then((_) async {
-      await controller.setLooping(true);
-      await controller.setVolume(0);
-      await controller.play();
-      if (mounted) setState(() {});
-    });
-    setState(() {});
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!widget.media.isVideo) {
-      return AspectRatio(
-        aspectRatio: widget.media.aspectRatio,
-        child: _MediaImage(media: widget.media, fit: BoxFit.cover),
-      );
-    }
-
-    final controller = _controller;
-    if (controller == null) {
-      return AspectRatio(
-        aspectRatio: widget.media.aspectRatio,
-        child: _MediaImage(media: widget.media, fit: BoxFit.cover),
-      );
-    }
-
-    return FutureBuilder<void>(
-      future: _future,
-      builder: (context, _) {
-        if (!controller.value.isInitialized) {
-          return AspectRatio(
-            aspectRatio: widget.media.aspectRatio,
-            child: _MediaImage(media: widget.media, fit: BoxFit.cover),
-          );
-        }
-        return AspectRatio(
-          aspectRatio: controller.value.aspectRatio,
-          child: VideoPlayer(controller),
-        );
-      },
-    );
-  }
-}
-
 class _PermissionState extends StatelessWidget {
   const _PermissionState({
     required this.message,
@@ -1211,45 +1854,6 @@ class _PermissionState extends StatelessWidget {
   }
 }
 
-class _SettingsRow extends StatelessWidget {
-  const _SettingsRow({required this.title, required this.value});
-
-  final String title;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      title: Text(title),
-      trailing: Text(value),
-    );
-  }
-}
-
-class _VisibilityPicker extends StatelessWidget {
-  const _VisibilityPicker({required this.value, required this.onChanged});
-
-  final _PostVisibility value;
-  final ValueChanged<_PostVisibility?> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return DropdownButtonFormField<_PostVisibility>(
-      initialValue: value,
-      onChanged: onChanged,
-      decoration: const InputDecoration(labelText: 'Visibility'),
-      items: const [
-        DropdownMenuItem(value: _PostVisibility.public, child: Text('Public')),
-        DropdownMenuItem(
-          value: _PostVisibility.followers,
-          child: Text('Followers Only'),
-        ),
-      ],
-    );
-  }
-}
-
 class _ErrorPanel extends StatelessWidget {
   const _ErrorPanel({required this.message});
 
@@ -1258,16 +1862,16 @@ class _ErrorPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF1F2),
-        border: Border.all(color: const Color(0xFFFDA4AF)),
-        borderRadius: BorderRadius.circular(12),
+        color: const Color(0xFF3A1020),
+        border: Border.all(color: const Color(0xFFFB7185)),
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Text(
         message,
         style: AppTextStyles.bodySmall.copyWith(
-          color: const Color(0xFFBE123C),
+          color: const Color(0xFFFFCCD5),
           letterSpacing: 0,
         ),
       ),
@@ -1275,7 +1879,53 @@ class _ErrorPanel extends StatelessWidget {
   }
 }
 
-enum _PostVisibility { public, followers }
+enum _PostVisibility { public, followers, connections }
+
+extension _PostVisibilityLabel on _PostVisibility {
+  String get title {
+    switch (this) {
+      case _PostVisibility.public:
+        return 'Everyone';
+      case _PostVisibility.followers:
+        return 'Followers Only';
+      case _PostVisibility.connections:
+        return 'Connections Only';
+    }
+  }
+
+  String get subtitle {
+    switch (this) {
+      case _PostVisibility.public:
+        return '';
+      case _PostVisibility.followers:
+        return 'People following you';
+      case _PostVisibility.connections:
+        return 'People you have connected with';
+    }
+  }
+
+  IconData get icon {
+    switch (this) {
+      case _PostVisibility.public:
+        return Icons.groups_rounded;
+      case _PostVisibility.followers:
+        return Icons.person_add_alt_1_rounded;
+      case _PostVisibility.connections:
+        return Icons.star_rounded;
+    }
+  }
+
+  Color get iconBackground {
+    switch (this) {
+      case _PostVisibility.public:
+        return Colors.transparent;
+      case _PostVisibility.followers:
+        return _creatorPurple;
+      case _PostVisibility.connections:
+        return const Color(0xFF22C55E);
+    }
+  }
+}
 
 enum _CaptureMode { photo, video }
 
@@ -1516,5 +2166,188 @@ List<String> _extractTags(String text) {
 String _durationLabel(int seconds) {
   final minutes = seconds ~/ 60;
   final secs = seconds % 60;
-  return '$minutes:${secs.toString().padLeft(2, '0')}';
+  return '${minutes.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
+}
+
+class _MoreOptionsResult {
+  final bool allowLikes;
+  final bool allowComments;
+  final bool allowSharing;
+
+  _MoreOptionsResult({
+    required this.allowLikes,
+    required this.allowComments,
+    required this.allowSharing,
+  });
+}
+
+class CreatePostMoreOptionsScreen extends StatefulWidget {
+  final bool allowLikes;
+  final bool allowComments;
+  final bool allowSharing;
+
+  const CreatePostMoreOptionsScreen({
+    super.key,
+    required this.allowLikes,
+    required this.allowComments,
+    required this.allowSharing,
+  });
+
+  @override
+  State<CreatePostMoreOptionsScreen> createState() =>
+      _CreatePostMoreOptionsScreenState();
+}
+
+class _CreatePostMoreOptionsScreenState
+    extends State<CreatePostMoreOptionsScreen> {
+  late bool _hideLikes;
+  late bool _turnOffCommenting;
+  late bool _hideSharing;
+
+  @override
+  void initState() {
+    super.initState();
+    _hideLikes = !widget.allowLikes;
+    _turnOffCommenting = !widget.allowComments;
+    _hideSharing = !widget.allowSharing;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return WillPopScope(
+      onWillPop: () async {
+        Navigator.of(context).pop(_MoreOptionsResult(
+          allowLikes: !_hideLikes,
+          allowComments: !_turnOffCommenting,
+          allowSharing: !_hideSharing,
+        ));
+        return false;
+      },
+      child: Scaffold(
+        backgroundColor: const Color(0xFF000000),
+        appBar: AppBar(
+          backgroundColor: const Color(0xFF000000),
+          elevation: 0,
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 28),
+            onPressed: () {
+              Navigator.of(context).pop(_MoreOptionsResult(
+                allowLikes: !_hideLikes,
+                allowComments: !_turnOffCommenting,
+                allowSharing: !_hideSharing,
+              ));
+            },
+          ),
+          title: Text(
+            'More options',
+            style: AppTextStyles.headlineSmall.copyWith(
+              color: Colors.white,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        body: ListView(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Text(
+                'How others can interact with your post',
+                style: AppTextStyles.titleMedium.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 16,
+                ),
+              ),
+            ),
+            _buildSwitchRow(
+              icon: Icons.comments_disabled_outlined,
+              label: 'Turn off commenting',
+              value: _turnOffCommenting,
+              onChanged: (v) => setState(() => _turnOffCommenting = v),
+              description: 'You can change this later by going to the ⋮ menu at the top of your post.',
+            ),
+            _buildSwitchRow(
+              icon: Icons.visibility_off_outlined,
+              label: 'Hide like count on this post',
+              value: _hideLikes,
+              onChanged: (v) => setState(() => _hideLikes = v),
+            ),
+            _buildSwitchRow(
+              icon: Icons.share_rounded,
+              label: 'Hide share count on this post',
+              value: _hideSharing,
+              onChanged: (v) => setState(() => _hideSharing = v),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              child: Text(
+                'Only you will see the total number of likes and shares on this post. You can change this later by going to the ⋮ menu at the top of the post.',
+                style: AppTextStyles.bodyMedium.copyWith(
+                  color: const Color(0xFF8E8E8E),
+                  fontSize: 13,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSwitchRow({
+    required IconData icon,
+    required String label,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+    String? description,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Row(
+        crossAxisAlignment: description != null ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+        children: [
+          Padding(
+            padding: EdgeInsets.only(top: description != null ? 4 : 0),
+            child: Icon(icon, color: Colors.white, size: 26),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: AppTextStyles.titleMedium.copyWith(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w400,
+                  ),
+                ),
+                if (description != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    description,
+                    style: AppTextStyles.bodyMedium.copyWith(
+                      color: const Color(0xFF8E8E8E),
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: 16),
+          Switch.adaptive(
+            value: value,
+            onChanged: onChanged,
+            activeColor: Colors.white,
+            activeTrackColor: Colors.blue,
+            inactiveThumbColor: const Color(0xFF8E8E8E),
+            inactiveTrackColor: const Color(0xFF333333),
+          ),
+        ],
+      ),
+    );
+  }
 }
