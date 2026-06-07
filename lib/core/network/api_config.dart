@@ -38,7 +38,8 @@ class ApiConfig {
       return _defaultLocalBaseUrl;
     }
 
-    return _productionBaseUrl;
+    // return _productionBaseUrl;
+    return _defaultLocalBaseUrl;
   }
 
   static String get _defaultLocalBaseUrl {

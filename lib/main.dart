@@ -32,6 +32,7 @@ import 'features/profile/data/profile_models.dart';
 import 'features/profile/profile_screen.dart';
 import 'features/settings/screens/settings_screen.dart';
 import 'features/spotlight/data/reel_api_service.dart';
+import 'features/spotlight/data/reel_models.dart';
 import 'features/spotlight/screens/spotlight_screen.dart';
 import 'features/spotlight/utils/reel_share_links.dart';
 import 'features/spotlight/widgets/reel_composer_sheet.dart';
@@ -560,20 +561,36 @@ class _TierloomShellState extends State<TierloomShell> {
   Future<void> _openInstagramPostCreator() async {
     final repository = DiscoverApiService();
     try {
-      final post = await Navigator.of(context).push<DiscoverPost>(
-        MaterialPageRoute<DiscoverPost>(
-          builder: (_) => InstagramPostCreatorScreen(repository: repository),
+      final result = await Navigator.of(context).push<Object>(
+        MaterialPageRoute<Object>(
+          builder: (_) => InstagramPostCreatorScreen(
+            repository: repository,
+            publishTarget: CreatorPublishTarget.spotlightReel,
+          ),
         ),
       );
-      if (!mounted || post == null) return;
-      setState(() {
-        _selectedIndex = 0;
-        _menuDestination = null;
-        _isInboxOpen = false;
-        _isDiscoverChromeVisible = true;
-        _spotlightReelId = null;
-        _discoverPostId = post.id;
-      });
+      if (!mounted || result == null) return;
+      if (result is SpotlightReel) {
+        setState(() {
+          _selectedIndex = 1;
+          _menuDestination = null;
+          _isInboxOpen = false;
+          _isDiscoverChromeVisible = true;
+          _spotlightReelId = result.id;
+          _discoverPostId = null;
+        });
+        return;
+      }
+      if (result is DiscoverPost) {
+        setState(() {
+          _selectedIndex = 0;
+          _menuDestination = null;
+          _isInboxOpen = false;
+          _isDiscoverChromeVisible = true;
+          _spotlightReelId = null;
+          _discoverPostId = result.id;
+        });
+      }
     } finally {
       repository.close();
     }

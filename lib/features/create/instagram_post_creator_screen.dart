@@ -11,6 +11,8 @@ import '../../core/network/api_exception.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../discover/data/discover_api_service.dart';
 import '../discover/data/discover_models.dart';
+import '../spotlight/data/reel_api_service.dart';
+import '../spotlight/data/reel_models.dart';
 
 const _creatorBackground = Color(0xFF0B0F14);
 const _creatorCard = Color(0xFF232730);
@@ -20,10 +22,19 @@ const _creatorViolet = Color(0xFF5B6CFF);
 const _creatorText = Colors.white;
 const _creatorMuted = Color(0xFFA4ABB7);
 
+enum CreatorPublishTarget { discoverPost, spotlightReel }
+
 class InstagramPostCreatorScreen extends StatefulWidget {
-  const InstagramPostCreatorScreen({super.key, required this.repository});
+  const InstagramPostCreatorScreen({
+    super.key,
+    required this.repository,
+    this.reelRepository,
+    this.publishTarget = CreatorPublishTarget.discoverPost,
+  });
 
   final DiscoverFeedRepository repository;
+  final ReelFeedRepository? reelRepository;
+  final CreatorPublishTarget publishTarget;
 
   @override
   State<InstagramPostCreatorScreen> createState() =>
@@ -47,6 +58,9 @@ class _InstagramPostCreatorScreenState
   bool _hasMore = true;
   String? _error;
   String _errorActionLabel = 'Try again';
+
+  bool get _isSpotlightReelTarget =>
+      widget.publishTarget == CreatorPublishTarget.spotlightReel;
 
   @override
   void initState() {
@@ -190,7 +204,9 @@ class _InstagramPostCreatorScreenState
   }
 
   Future<void> _openCamera() async {
-    var mode = await _chooseCaptureMode();
+    var mode = _isSpotlightReelTarget
+        ? _CaptureMode.video
+        : await _chooseCaptureMode();
     while (mode != null && mounted) {
       final captured = await _captureMedia(mode);
       if (!mounted || captured == null) return;
@@ -275,9 +291,11 @@ class _InstagramPostCreatorScreenState
         builder: (_) => CreatePostDetailsScreen(
           media: selected,
           repository: widget.repository,
-          onPublished: (post) {
+          reelRepository: widget.reelRepository,
+          publishTarget: widget.publishTarget,
+          onPublished: (result) {
             Navigator.of(context).pop();
-            Navigator.of(context).pop(post);
+            Navigator.of(context).pop(result);
           },
         ),
       ),
@@ -292,7 +310,7 @@ class _InstagramPostCreatorScreenState
         child: Column(
           children: [
             _CreatorTopBar(
-              title: 'New post',
+              title: _isSpotlightReelTarget ? 'New reel' : 'New post',
               trailingLabel: 'Next',
               dark: true,
               onClose: () => Navigator.of(context).maybePop(),
@@ -369,12 +387,16 @@ class CreatePostDetailsScreen extends StatefulWidget {
     super.key,
     required this.media,
     required this.repository,
+    this.reelRepository,
+    this.publishTarget = CreatorPublishTarget.discoverPost,
     required this.onPublished,
   });
 
   final CreatorMedia media;
   final DiscoverFeedRepository repository;
-  final ValueChanged<DiscoverPost> onPublished;
+  final ReelFeedRepository? reelRepository;
+  final CreatorPublishTarget publishTarget;
+  final ValueChanged<Object> onPublished;
 
   @override
   State<CreatePostDetailsScreen> createState() =>
@@ -385,6 +407,7 @@ class _CreatePostDetailsScreenState extends State<CreatePostDetailsScreen> {
   static const _captionLimit = 2200;
 
   final _captionController = TextEditingController();
+  final _detailsScrollController = ScrollController();
   _PostVisibility _visibility = _PostVisibility.public;
   bool _allowLikes = true;
   bool _allowComments = true;
@@ -393,6 +416,9 @@ class _CreatePostDetailsScreenState extends State<CreatePostDetailsScreen> {
   double? _progress;
   String _progressLabel = '';
   String? _error;
+
+  bool get _isSpotlightReelTarget =>
+      widget.publishTarget == CreatorPublishTarget.spotlightReel;
 
   @override
   void initState() {
@@ -404,10 +430,31 @@ class _CreatePostDetailsScreenState extends State<CreatePostDetailsScreen> {
   void dispose() {
     _captionController.removeListener(_handleCaptionChanged);
     _captionController.dispose();
+    _detailsScrollController.dispose();
     super.dispose();
   }
 
   void _handleCaptionChanged() => setState(() {});
+
+  void _showPublishError(String message) {
+    if (!mounted) return;
+    setState(() {
+      _error = message;
+      _progress = null;
+      _progressLabel = '';
+    });
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(message)));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_detailsScrollController.hasClients) return;
+      _detailsScrollController.animateTo(
+        _detailsScrollController.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOut,
+      );
+    });
+  }
 
   void _insertCaptionToken(String token) {
     final value = _captionController.value;
@@ -460,45 +507,102 @@ class _CreatePostDetailsScreenState extends State<CreatePostDetailsScreen> {
 
   Future<void> _share() async {
     if (_isPublishing) return;
-
-    final file = await widget.media.file();
-    if (file == null) {
-      setState(() => _error = 'The selected media could not be read.');
-      return;
-    }
-
-    final fileName = await widget.media.fileName();
-    final contentType = await widget.media.contentType(fileName);
-    if (contentType == null) {
-      setState(() => _error = 'This file type is not supported.');
-      return;
-    }
+    final isReel = widget.media.isVideo;
+    final isSpotlightImage = _isSpotlightReelTarget && !isReel;
 
     setState(() {
       _isPublishing = true;
       _error = null;
-      _progress = 0.12;
-      _progressLabel = 'Preparing media...';
+      _progress = 0.06;
+      _progressLabel = _isSpotlightReelTarget
+          ? 'Preparing spotlight...'
+          : 'Preparing post...';
     });
 
     try {
+      final file = await widget.media.file();
+      if (file == null) {
+        _showPublishError('The selected media could not be read.');
+        return;
+      }
+
+      final fileName = await widget.media.fileName();
+      final contentType = await widget.media.contentType(fileName);
+      if (contentType == null) {
+        _showPublishError('This file type is not supported.');
+        return;
+      }
+
       final caption = _captionController.text.trim();
       setState(() {
-        _progress = 0.35;
-        _progressLabel = 'Uploading media...';
+        _progress = 0.12;
+        _progressLabel = _isSpotlightReelTarget
+            ? 'Preparing spotlight...'
+            : 'Preparing post...';
       });
       final length = await file.length();
+      if (length <= 0) {
+        _showPublishError('The selected media file is empty.');
+        return;
+      }
+      if (_isSpotlightReelTarget) {
+        final attachment = await _spotlightAttachmentFor(
+          file: file,
+          fileName: fileName,
+          contentType: contentType,
+          contentLength: length,
+        );
+        if (attachment == null) {
+          _showPublishError('The selected image could not be prepared.');
+          return;
+        }
+
+        final repository = widget.reelRepository ?? ReelApiService();
+        final ownsRepository = widget.reelRepository == null;
+        try {
+          final reel = await repository.createReel(
+            ReelCreateDraft(
+              caption: caption.isEmpty
+                  ? (isSpotlightImage ? 'New spotlight image' : 'New reel')
+                  : caption,
+              attachment: attachment,
+              reelType: isSpotlightImage ? 'IMAGE' : 'STANDARD',
+              durationMs: widget.media.durationMs,
+              width: widget.media.width,
+              height: widget.media.height,
+              visibility: _reelVisibility(_visibility),
+              hashtags: _extractTags(caption),
+              brandMentions: _extractMentions(caption),
+              mentionedUsers: _extractMentions(caption),
+              allowComments: _allowComments,
+              allowLikes: _allowLikes,
+              allowShares: _allowSharing,
+            ),
+            onProgress: _handleReelProgress,
+          );
+          if (!mounted) return;
+          setState(() {
+            _progress = 1;
+            _progressLabel = 'Spotlight published successfully.';
+          });
+          widget.onPublished(reel);
+          return;
+        } finally {
+          if (ownsRepository) repository.close();
+        }
+      }
+
       final title = caption.isEmpty
-          ? (widget.media.isVideo ? 'New video post' : 'New photo post')
+          ? 'New photo post'
           : _titleFromCaption(caption);
       final draft = DiscoverCreatePostDraft(
         title: title,
         body: caption,
         bodyJson: _bodyJsonFromText(caption),
-        format: widget.media.isVideo ? 'VIDEO' : 'IMAGE',
-        formatLabel: widget.media.isVideo ? 'Video Post' : 'Photo Post',
+        format: 'OTHER',
+        formatLabel: 'Photo Post',
         tone: 'CYAN',
-        mediaKind: widget.media.isVideo ? 'VIDEO' : 'IMAGE',
+        mediaKind: 'PHOTO',
         mediaTitle: title,
         mediaMeta: fileName,
         mediaAspectRatio: widget.media.aspectRatioLabel,
@@ -514,28 +618,93 @@ class _CreatePostDetailsScreenState extends State<CreatePostDetailsScreen> {
 
       setState(() {
         _progress = 0.82;
-        _progressLabel = widget.media.isVideo
-            ? 'Publishing reel...'
-            : 'Publishing post...';
+        _progressLabel = 'Publishing post...';
       });
       final post = await widget.repository.createPost(draft);
       if (!mounted) return;
       setState(() {
         _progress = 1;
-        _progressLabel = widget.media.isVideo
-            ? 'Reel published successfully.'
-            : 'Post published successfully.';
+        _progressLabel = 'Post published successfully.';
       });
       widget.onPublished(post);
     } on ApiException catch (error) {
       if (!mounted) return;
-      setState(() => _error = error.message);
+      _showPublishError(error.message);
     } catch (_) {
       if (!mounted) return;
-      setState(() => _error = 'Post failed. Please try again later.');
+      _showPublishError(
+        _isSpotlightReelTarget
+            ? 'Spotlight failed. Please try again later.'
+            : 'Post failed. Please try again later.',
+      );
     } finally {
       if (mounted) setState(() => _isPublishing = false);
     }
+  }
+
+  Future<ReelAttachment?> _spotlightAttachmentFor({
+    required File file,
+    required String fileName,
+    required String contentType,
+    required int contentLength,
+  }) async {
+    if (widget.media.isVideo) {
+      return ReelAttachment(
+        path: file.path,
+        fileName: fileName,
+        contentType: contentType,
+        contentLength: contentLength,
+      );
+    }
+
+    final asset = widget.media.asset;
+    if (asset != null) {
+      final width = (asset.width <= 0 ? 1600 : asset.width).clamp(1, 2048);
+      final height = (asset.height <= 0 ? 1600 : asset.height).clamp(1, 2048);
+      final bytes = await asset.thumbnailDataWithSize(
+        ThumbnailSize(width, height),
+        format: ThumbnailFormat.jpeg,
+        quality: 94,
+      );
+      if (bytes == null || bytes.isEmpty) return null;
+      return ReelAttachment(
+        readStream: Stream<List<int>>.value(bytes),
+        fileName: _jpegFileName(fileName),
+        contentType: 'image/jpeg',
+        contentLength: bytes.length,
+      );
+    }
+
+    final normalizedContentType = contentType.toLowerCase();
+    if (normalizedContentType == 'image/heic') return null;
+    return ReelAttachment(
+      path: file.path,
+      fileName: fileName,
+      contentType: contentType,
+      contentLength: contentLength,
+    );
+  }
+
+  void _handleReelProgress(ReelPublishStage stage, double? progress) {
+    if (!mounted) return;
+    setState(() {
+      _progress =
+          progress ??
+          switch (stage) {
+            ReelPublishStage.preparing => 0.12,
+            ReelPublishStage.uploadingVideo => 0.35,
+            ReelPublishStage.uploadingCover => 0.62,
+            ReelPublishStage.publishing => 0.82,
+            ReelPublishStage.success => 1,
+          };
+      _progressLabel = switch (stage) {
+        ReelPublishStage.preparing => 'Preparing reel...',
+        ReelPublishStage.uploadingVideo => 'Uploading video...',
+        ReelPublishStage.uploadingCover => 'Uploading cover...',
+        ReelPublishStage.publishing => 'Publishing reel...',
+        ReelPublishStage.success => 'Reel published successfully.',
+      };
+    });
   }
 
   @override
@@ -546,7 +715,11 @@ class _CreatePostDetailsScreenState extends State<CreatePostDetailsScreen> {
         backgroundColor: _creatorBackground,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 28),
+          icon: const Icon(
+            Icons.arrow_back_rounded,
+            color: Colors.white,
+            size: 28,
+          ),
           onPressed: () => Navigator.of(context).maybePop(),
         ),
         title: Text(
@@ -563,6 +736,7 @@ class _CreatePostDetailsScreenState extends State<CreatePostDetailsScreen> {
           children: [
             Expanded(
               child: ListView(
+                controller: _detailsScrollController,
                 padding: const EdgeInsets.only(bottom: 16),
                 children: [
                   _ComposeMediaPreview(media: widget.media),
@@ -572,7 +746,11 @@ class _CreatePostDetailsScreenState extends State<CreatePostDetailsScreen> {
                     limit: _captionLimit,
                     onInsertToken: _insertCaptionToken,
                   ),
-                  const Divider(color: _creatorBorder, thickness: 1, height: 24),
+                  const Divider(
+                    color: _creatorBorder,
+                    thickness: 1,
+                    height: 24,
+                  ),
                   _InstagramOptionRow(
                     icon: Icons.music_note_rounded,
                     label: 'Add audio',
@@ -609,7 +787,11 @@ class _CreatePostDetailsScreenState extends State<CreatePostDetailsScreen> {
                       ),
                     ),
                   ),
-                  const Divider(color: _creatorBorder, thickness: 1, height: 24),
+                  const Divider(
+                    color: _creatorBorder,
+                    thickness: 1,
+                    height: 24,
+                  ),
                   _AudienceSummaryCard(
                     value: _visibility,
                     onTap: _openAudienceSelector,
@@ -636,6 +818,7 @@ class _CreatePostDetailsScreenState extends State<CreatePostDetailsScreen> {
             ),
             _StickyPublishFooter(
               isPublishing: _isPublishing,
+              label: _isSpotlightReelTarget ? 'Share Spotlight' : 'Share Post',
               onShare: _isPublishing ? null : _share,
             ),
           ],
@@ -839,7 +1022,10 @@ class _AudienceSelectionScreen extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 children: [
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
                     child: Text(
                       'Who can see your reel',
                       style: AppTextStyles.titleMedium.copyWith(
@@ -1035,7 +1221,11 @@ class _AudioSuggestionChip extends StatelessWidget {
             width: 36,
             height: 36,
             decoration: BoxDecoration(gradient: LinearGradient(colors: colors)),
-            child: const Icon(Icons.music_note_rounded, color: Colors.white, size: 18),
+            child: const Icon(
+              Icons.music_note_rounded,
+              color: Colors.white,
+              size: 18,
+            ),
           ),
           Flexible(
             child: Padding(
@@ -1183,10 +1373,12 @@ class _PublishingProgressCard extends StatelessWidget {
 class _StickyPublishFooter extends StatelessWidget {
   const _StickyPublishFooter({
     required this.isPublishing,
+    required this.label,
     required this.onShare,
   });
 
   final bool isPublishing;
+  final String label;
   final VoidCallback? onShare;
 
   @override
@@ -1197,7 +1389,11 @@ class _StickyPublishFooter extends StatelessWidget {
         color: _creatorBackground.withValues(alpha: 0.96),
         border: const Border(top: BorderSide(color: _creatorBorder)),
       ),
-      child: _InstagramShareButton(isPublishing: isPublishing, onTap: onShare),
+      child: _InstagramShareButton(
+        isPublishing: isPublishing,
+        label: label,
+        onTap: onShare,
+      ),
     );
   }
 }
@@ -1205,10 +1401,12 @@ class _StickyPublishFooter extends StatelessWidget {
 class _InstagramShareButton extends StatelessWidget {
   const _InstagramShareButton({
     required this.isPublishing,
+    required this.label,
     required this.onTap,
   });
 
   final bool isPublishing;
+  final String label;
   final VoidCallback? onTap;
 
   @override
@@ -1233,9 +1431,9 @@ class _InstagramShareButton extends StatelessWidget {
                   strokeWidth: 2.5,
                   color: Colors.white,
                 ),
-              )
+            )
             : Text(
-                'Share',
+                label,
                 style: AppTextStyles.titleMedium.copyWith(
                   color: Colors.white,
                   fontSize: 18,
@@ -1958,6 +2156,22 @@ class CreatorMedia {
     return value.width / value.height;
   }
 
+  int get durationMs {
+    final value = asset;
+    if (value == null || value.duration <= 0) return 15000;
+    return (value.duration * 1000).clamp(1, 90000).round();
+  }
+
+  int? get width {
+    final value = asset;
+    return value == null || value.width <= 0 ? null : value.width;
+  }
+
+  int? get height {
+    final value = asset;
+    return value == null || value.height <= 0 ? null : value.height;
+  }
+
   String get aspectRatioLabel {
     final value = asset;
     if (value == null || value.width <= 0 || value.height <= 0) {
@@ -2163,6 +2377,34 @@ List<String> _extractTags(String text) {
       .toList();
 }
 
+List<String> _extractMentions(String text) {
+  return RegExp(r'@([A-Za-z0-9_.-]+)')
+      .allMatches(text)
+      .map((match) => match.group(1)?.toLowerCase())
+      .whereType<String>()
+      .toSet()
+      .toList();
+}
+
+String _jpegFileName(String fileName) {
+  final trimmed = fileName.trim();
+  final base = trimmed.isEmpty
+      ? 'tierloom-spotlight'
+      : trimmed.replaceFirst(RegExp(r'\.[^.]+$'), '');
+  final safeBase = base.trim().isEmpty ? 'tierloom-spotlight' : base.trim();
+  return '$safeBase.jpg';
+}
+
+String _reelVisibility(_PostVisibility visibility) {
+  switch (visibility) {
+    case _PostVisibility.public:
+      return 'PUBLIC';
+    case _PostVisibility.followers:
+    case _PostVisibility.connections:
+      return 'FOLLOWERS';
+  }
+}
+
 String _durationLabel(int seconds) {
   final minutes = seconds ~/ 60;
   final secs = seconds % 60;
@@ -2216,11 +2458,13 @@ class _CreatePostMoreOptionsScreenState
   Widget build(BuildContext context) {
     return WillPopScope(
       onWillPop: () async {
-        Navigator.of(context).pop(_MoreOptionsResult(
-          allowLikes: !_hideLikes,
-          allowComments: !_turnOffCommenting,
-          allowSharing: !_hideSharing,
-        ));
+        Navigator.of(context).pop(
+          _MoreOptionsResult(
+            allowLikes: !_hideLikes,
+            allowComments: !_turnOffCommenting,
+            allowSharing: !_hideSharing,
+          ),
+        );
         return false;
       },
       child: Scaffold(
@@ -2229,13 +2473,19 @@ class _CreatePostMoreOptionsScreenState
           backgroundColor: const Color(0xFF000000),
           elevation: 0,
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 28),
+            icon: const Icon(
+              Icons.arrow_back_rounded,
+              color: Colors.white,
+              size: 28,
+            ),
             onPressed: () {
-              Navigator.of(context).pop(_MoreOptionsResult(
-                allowLikes: !_hideLikes,
-                allowComments: !_turnOffCommenting,
-                allowSharing: !_hideSharing,
-              ));
+              Navigator.of(context).pop(
+                _MoreOptionsResult(
+                  allowLikes: !_hideLikes,
+                  allowComments: !_turnOffCommenting,
+                  allowSharing: !_hideSharing,
+                ),
+              );
             },
           ),
           title: Text(
@@ -2265,7 +2515,8 @@ class _CreatePostMoreOptionsScreenState
               label: 'Turn off commenting',
               value: _turnOffCommenting,
               onChanged: (v) => setState(() => _turnOffCommenting = v),
-              description: 'You can change this later by going to the ⋮ menu at the top of your post.',
+              description:
+                  'You can change this later by going to the ⋮ menu at the top of your post.',
             ),
             _buildSwitchRow(
               icon: Icons.visibility_off_outlined,
@@ -2305,7 +2556,9 @@ class _CreatePostMoreOptionsScreenState
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Row(
-        crossAxisAlignment: description != null ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+        crossAxisAlignment: description != null
+            ? CrossAxisAlignment.start
+            : CrossAxisAlignment.center,
         children: [
           Padding(
             padding: EdgeInsets.only(top: description != null ? 4 : 0),

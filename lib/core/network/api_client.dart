@@ -121,6 +121,7 @@ class ApiClient {
     required List<int> bytes,
     Map<String, String> headers = const {},
     String? contentType,
+    void Function(int sentBytes, int totalBytes)? onProgress,
   }) async {
     await uploadStream(
       uri,
@@ -129,6 +130,7 @@ class ApiClient {
       contentLength: bytes.length,
       headers: headers,
       contentType: contentType,
+      onProgress: onProgress,
     );
   }
 
@@ -139,6 +141,7 @@ class ApiClient {
     required int contentLength,
     Map<String, String> headers = const {},
     String? contentType,
+    void Function(int sentBytes, int totalBytes)? onProgress,
   }) async {
     final request = await _httpClient.openUrl(method.toUpperCase(), uri);
     request.contentLength = contentLength;
@@ -155,7 +158,9 @@ class ApiClient {
         request.headers.set(key, value);
       }
     });
-    await request.addStream(stream).timeout(const Duration(minutes: 2));
+    await request
+        .addStream(_trackUploadProgress(stream, contentLength, onProgress))
+        .timeout(const Duration(minutes: 2));
 
     final response = await request.close().timeout(const Duration(minutes: 2));
     final rawBody = await response.transform(utf8.decoder).join();
@@ -167,6 +172,19 @@ class ApiClient {
             : 'Upload failed (${response.statusCode}).',
         statusCode: response.statusCode,
       );
+    }
+  }
+
+  Stream<List<int>> _trackUploadProgress(
+    Stream<List<int>> stream,
+    int totalBytes,
+    void Function(int sentBytes, int totalBytes)? onProgress,
+  ) async* {
+    var sentBytes = 0;
+    await for (final chunk in stream) {
+      sentBytes += chunk.length;
+      onProgress?.call(sentBytes, totalBytes);
+      yield chunk;
     }
   }
 
@@ -220,6 +238,40 @@ class ApiClient {
 
   String? _errorMessage(Object? decoded) {
     if (decoded is! Map<String, dynamic>) return null;
+
+    final errors = decoded['errors'];
+    if (errors is Map<String, dynamic> && errors.isNotEmpty) {
+      final messages = errors.entries
+          .map((entry) {
+            final value = entry.value;
+            if (value is! String || value.trim().isEmpty) return null;
+            return '${entry.key}: ${value.trim()}';
+          })
+          .whereType<String>()
+          .toList();
+      if (messages.isNotEmpty) return messages.join('\n');
+    }
+    if (errors is List && errors.isNotEmpty) {
+      final messages = errors
+          .map((entry) {
+            if (entry is String && entry.trim().isNotEmpty) {
+              return entry.trim();
+            }
+            if (entry is Map<String, dynamic>) {
+              final field = entry['field'];
+              final message = entry['message'];
+              if (message is String && message.trim().isNotEmpty) {
+                return field is String && field.trim().isNotEmpty
+                    ? '${field.trim()}: ${message.trim()}'
+                    : message.trim();
+              }
+            }
+            return null;
+          })
+          .whereType<String>()
+          .toList();
+      if (messages.isNotEmpty) return messages.join('\n');
+    }
 
     final message = decoded['message'];
     if (message is String && message.trim().isNotEmpty) return message;

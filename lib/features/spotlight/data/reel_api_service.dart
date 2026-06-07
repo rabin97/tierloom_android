@@ -25,7 +25,10 @@ abstract class ReelFeedRepository {
     String? tag,
   });
   Future<SpotlightReel> fetchReel(String reelId);
-  Future<SpotlightReel> createReel(ReelCreateDraft draft);
+  Future<SpotlightReel> createReel(
+    ReelCreateDraft draft, {
+    ReelPublishProgress? onProgress,
+  });
   Future<ReelToggleState> toggleLike(String reelId);
   Future<ReelToggleState> toggleSave(String reelId);
   Future<ReelShareState> shareReel(String reelId, {String? target});
@@ -135,26 +138,87 @@ class ReelApiService implements ReelFeedRepository {
   }
 
   @override
-  Future<SpotlightReel> createReel(ReelCreateDraft draft) async {
-    final presigned = await _createPresignedUpload(draft.attachment);
-    await _uploadAttachment(presigned, draft.attachment);
+  Future<SpotlightReel> createReel(
+    ReelCreateDraft draft, {
+    ReelPublishProgress? onProgress,
+  }) async {
+    onProgress?.call(ReelPublishStage.preparing, null);
+    final isImageAttachment = draft.attachment.contentType
+        .toLowerCase()
+        .startsWith('image/');
+    final presigned = await _createPresignedUpload(
+      draft.attachment,
+      uploadType: isImageAttachment ? 'COVER_IMAGE' : 'VIDEO',
+    );
+    await _uploadAttachment(
+      presigned,
+      draft.attachment,
+      onProgress: (progress) {
+        onProgress?.call(ReelPublishStage.uploadingVideo, progress);
+      },
+    );
+
+    ReelPresignedUpload? coverUpload;
+    final coverAttachment = draft.coverAttachment;
+    if (coverAttachment != null) {
+      coverUpload = await _createPresignedUpload(
+        coverAttachment,
+        uploadType: 'COVER_IMAGE',
+      );
+      await _uploadAttachment(
+        coverUpload,
+        coverAttachment,
+        onProgress: (progress) {
+          onProgress?.call(ReelPublishStage.uploadingCover, progress);
+        },
+      );
+    }
+
+    onProgress?.call(ReelPublishStage.publishing, null);
 
     final response = await _postAuthedJson(
       'reels',
       {
         'caption': draft.caption,
+        'reelType': draft.reelType,
         'videoUrl': presigned.publicUrl,
         'videoKey': presigned.key,
-        'playbackUrl': presigned.publicUrl,
+        if (!isImageAttachment) 'playbackUrl': presigned.publicUrl,
+        if (isImageAttachment) ...{
+          'coverImageUrl': presigned.publicUrl,
+          'coverImageKey': presigned.key,
+          'thumbnailUrl': presigned.publicUrl,
+          'thumbnailKey': presigned.key,
+        },
+        if (coverUpload != null) ...{
+          'coverImageUrl': coverUpload.publicUrl,
+          'coverImageKey': coverUpload.key,
+          'thumbnailUrl': coverUpload.publicUrl,
+          'thumbnailKey': coverUpload.key,
+        },
         'durationMs': draft.durationMs.clamp(1, 90000),
         'status': 'PUBLISHED',
-        'visibility': 'PUBLIC',
+        'visibility': draft.visibility,
         if (draft.width != null) 'width': draft.width,
         if (draft.height != null) 'height': draft.height,
         if (draft.hashtags.isNotEmpty) 'hashtags': draft.hashtags,
         if (draft.brandMentions.isNotEmpty)
           'brandMentions': draft.brandMentions,
         if (draft.campaignTags.isNotEmpty) 'campaignTags': draft.campaignTags,
+        if (draft.taggedUsers.isNotEmpty) 'taggedUsers': draft.taggedUsers,
+        if (draft.mentionedUsers.isNotEmpty)
+          'mentionedUsers': draft.mentionedUsers,
+        if (draft.location != null && draft.location!.isNotEmpty)
+          'location': draft.location,
+        if (draft.musicName != null && draft.musicName!.isNotEmpty)
+          'musicName': draft.musicName,
+        if (draft.musicArtist != null && draft.musicArtist!.isNotEmpty)
+          'musicArtist': draft.musicArtist,
+        if (draft.musicDurationMs != null)
+          'musicDurationMs': draft.musicDurationMs,
+        'allowComments': draft.allowComments,
+        'allowLikes': draft.allowLikes,
+        'allowShares': draft.allowShares,
       },
       errorMessage: 'Please sign in to create reels.',
       responseMessage: 'The created reel response could not be read.',
@@ -166,6 +230,7 @@ class ReelApiService implements ReelFeedRepository {
     if (reel == null) {
       throw const ApiException('The created reel response could not be read.');
     }
+    onProgress?.call(ReelPublishStage.success, 1);
     return reel;
   }
 
@@ -387,11 +452,13 @@ class ReelApiService implements ReelFeedRepository {
   }
 
   Future<ReelPresignedUpload> _createPresignedUpload(
-    ReelAttachment attachment,
-  ) async {
+    ReelAttachment attachment, {
+    required String uploadType,
+  }) async {
     final response = await _postAuthedJson(
       'reels/uploads/presign',
       {
+        'uploadType': uploadType,
         'fileName': attachment.fileName,
         'contentType': attachment.contentType,
         'contentLength': attachment.contentLength,
@@ -408,8 +475,9 @@ class ReelApiService implements ReelFeedRepository {
 
   Future<void> _uploadAttachment(
     ReelPresignedUpload presigned,
-    ReelAttachment attachment,
-  ) async {
+    ReelAttachment attachment, {
+    void Function(double progress)? onProgress,
+  }) async {
     try {
       final uploadStream = attachment.readStream ?? _fileStream(attachment);
       await _client.uploadStream(
@@ -419,6 +487,10 @@ class ReelApiService implements ReelFeedRepository {
         contentLength: attachment.contentLength,
         headers: presigned.headers,
         contentType: attachment.contentType,
+        onProgress: (sentBytes, totalBytes) {
+          if (totalBytes <= 0) return;
+          onProgress?.call((sentBytes / totalBytes).clamp(0, 1).toDouble());
+        },
       );
     } on ApiException {
       rethrow;

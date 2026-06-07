@@ -606,7 +606,10 @@ class _DiscoverReelRepositoryAdapter implements ReelFeedRepository {
   }
 
   @override
-  Future<SpotlightReel> createReel(ReelCreateDraft draft) {
+  Future<SpotlightReel> createReel(
+    ReelCreateDraft draft, {
+    ReelPublishProgress? onProgress,
+  }) {
     throw const ApiException('Reel creation requires the reels server module.');
   }
 
@@ -1507,6 +1510,11 @@ class _SpotlightVideoSurfaceState extends State<_SpotlightVideoSurface> {
   }
 
   void _configureController() {
+    if (widget.reel.isImageSpotlight) {
+      _disposeController();
+      return;
+    }
+
     final url = widget.reel.mediaUrl.trim();
     if (url.isEmpty || Uri.tryParse(url) == null) {
       _disposeController();
@@ -1574,11 +1582,9 @@ class _SpotlightVideoSurfaceState extends State<_SpotlightVideoSurface> {
               future: _initializeFuture,
               builder: (context, snapshot) {
                 if (controller.value.isInitialized) {
-                  return FittedBox(
-                    fit: BoxFit.cover,
-                    child: SizedBox(
-                      width: controller.value.size.width,
-                      height: controller.value.size.height,
+                  return _SpotlightMediaStage(
+                    child: AspectRatio(
+                      aspectRatio: controller.value.aspectRatio,
                       child: VideoPlayer(controller),
                     ),
                   );
@@ -1594,16 +1600,17 @@ class _SpotlightVideoSurfaceState extends State<_SpotlightVideoSurface> {
             _SpotlightPoster(
               imageUrl: imageUrl,
               reel: widget.reel,
-              showPlay: true,
+              showPlay: !widget.reel.isImageSpotlight,
             ),
-          Positioned(
-            left: 16,
-            bottom: MediaQuery.paddingOf(context).bottom + 106,
-            child: _AudioToggleButton(
-              isMuted: widget.isMuted,
-              onTap: widget.onToggleAudio,
+          if (!widget.reel.isImageSpotlight)
+            Positioned(
+              left: 16,
+              bottom: MediaQuery.paddingOf(context).bottom + 106,
+              child: _AudioToggleButton(
+                isMuted: widget.isMuted,
+                onTap: widget.onToggleAudio,
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -1623,35 +1630,58 @@ class _SpotlightPoster extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        if (imageUrl != null)
-          Image.network(
-            imageUrl!,
-            fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => _SpotlightFallbackArt(reel: reel),
-          )
-        else
-          _SpotlightFallbackArt(reel: reel),
-        if (showPlay)
-          Center(
-            child: Container(
-              width: 64,
-              height: 64,
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.34),
-                shape: BoxShape.circle,
-                border: Border.all(color: Colors.white.withValues(alpha: 0.42)),
-              ),
-              child: const Icon(
-                Icons.play_arrow_rounded,
-                color: Colors.white,
-                size: 42,
+    return _SpotlightMediaStage(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (imageUrl != null)
+            Image.network(
+              imageUrl!,
+              fit: BoxFit.contain,
+              errorBuilder: (_, _, _) => _SpotlightFallbackArt(reel: reel),
+            )
+          else
+            _SpotlightFallbackArt(reel: reel),
+          if (showPlay)
+            Center(
+              child: Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.34),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.42),
+                  ),
+                ),
+                child: const Icon(
+                  Icons.play_arrow_rounded,
+                  color: Colors.white,
+                  size: 42,
+                ),
               ),
             ),
-          ),
-      ],
+        ],
+      ),
+    );
+  }
+}
+
+class _SpotlightMediaStage extends StatelessWidget {
+  const _SpotlightMediaStage({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: AspectRatio(
+        aspectRatio: 9 / 16,
+        child: ColoredBox(
+          color: Colors.black,
+          child: Center(child: child),
+        ),
+      ),
     );
   }
 }

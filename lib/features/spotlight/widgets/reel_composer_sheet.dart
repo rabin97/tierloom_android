@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_text_styles.dart';
@@ -37,9 +38,13 @@ class _ReelComposerSheetState extends State<ReelComposerSheet> {
 
   final _captionController = TextEditingController();
   final _campaignController = TextEditingController();
+  final _imagePicker = ImagePicker();
   PlatformFile? _video;
+  XFile? _coverImage;
   int _durationMs = 15000;
   bool _isSubmitting = false;
+  double? _publishProgress;
+  String? _publishLabel;
   String? _submitError;
 
   @override
@@ -100,6 +105,54 @@ class _ReelComposerSheetState extends State<ReelComposerSheet> {
     });
   }
 
+  Future<void> _pickCoverImage() async {
+    XFile? image;
+    try {
+      image = await _imagePicker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1600,
+        imageQuality: 90,
+      );
+    } on PlatformException catch (error) {
+      if (!mounted) return;
+      setState(() => _submitError = _filePickerErrorMessage(error));
+      return;
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _submitError = 'Could not open the cover picker. Please try again.';
+      });
+      return;
+    }
+
+    if (image == null) return;
+    final contentType = _imageContentTypeFor(image);
+    if (contentType == null) {
+      setState(() {
+        _submitError = 'Cover images must be JPG, PNG, WebP, or AVIF.';
+      });
+      return;
+    }
+    setState(() {
+      _coverImage = image;
+      _submitError = null;
+    });
+  }
+
+  void _handlePublishProgress(ReelPublishStage stage, double? progress) {
+    if (!mounted) return;
+    setState(() {
+      _publishProgress = progress;
+      _publishLabel = switch (stage) {
+        ReelPublishStage.preparing => 'Preparing reel...',
+        ReelPublishStage.uploadingVideo => 'Uploading video...',
+        ReelPublishStage.uploadingCover => 'Uploading cover...',
+        ReelPublishStage.publishing => 'Publishing reel...',
+        ReelPublishStage.success => 'Reel published.',
+      };
+    });
+  }
+
   Future<void> _submit() async {
     if (_isSubmitting) return;
     final video = _video;
@@ -129,19 +182,24 @@ class _ReelComposerSheetState extends State<ReelComposerSheet> {
 
     setState(() {
       _isSubmitting = true;
+      _publishProgress = null;
+      _publishLabel = 'Preparing reel...';
       _submitError = null;
     });
 
     try {
+      final coverAttachment = await _coverAttachmentFor(_coverImage);
       final reel = await widget.repository.createReel(
         ReelCreateDraft(
           caption: caption,
           attachment: attachment,
+          coverAttachment: coverAttachment,
           durationMs: _durationMs,
           hashtags: _extractHashtags(caption),
           brandMentions: _extractMentions(caption),
           campaignTags: _extractCampaignTags(_campaignController.text),
         ),
+        onProgress: _handlePublishProgress,
       );
       if (!mounted) return;
       Navigator.of(context).pop(reel);
@@ -152,7 +210,13 @@ class _ReelComposerSheetState extends State<ReelComposerSheet> {
       if (!mounted) return;
       setState(() => _submitError = 'Reel failed. Please try again later.');
     } finally {
-      if (mounted) setState(() => _isSubmitting = false);
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+          _publishProgress = null;
+          _publishLabel = null;
+        });
+      }
     }
   }
 
@@ -168,6 +232,19 @@ class _ReelComposerSheetState extends State<ReelComposerSheet> {
       fileName: file.name,
       contentType: contentType,
       contentLength: file.size,
+    );
+  }
+
+  Future<ReelAttachment?> _coverAttachmentFor(XFile? image) async {
+    if (image == null) return null;
+    final contentType = _imageContentTypeFor(image);
+    if (contentType == null) return null;
+    final length = await image.length();
+    return ReelAttachment(
+      path: image.path,
+      fileName: _imageFileName(image),
+      contentType: contentType,
+      contentLength: length,
     );
   }
 
@@ -218,6 +295,13 @@ class _ReelComposerSheetState extends State<ReelComposerSheet> {
                         onClear: () => setState(() => _video = null),
                       ),
                       const SizedBox(height: 16),
+                      _CoverImageRow(
+                        colors: colors,
+                        coverImage: _coverImage,
+                        onPick: _pickCoverImage,
+                        onClear: () => setState(() => _coverImage = null),
+                      ),
+                      const SizedBox(height: 16),
                       TextField(
                         controller: _captionController,
                         maxLength: _captionLimit,
@@ -257,6 +341,14 @@ class _ReelComposerSheetState extends State<ReelComposerSheet> {
                       if (_submitError != null) ...[
                         const SizedBox(height: 14),
                         _ErrorPanel(message: _submitError!),
+                      ],
+                      if (_publishLabel != null) ...[
+                        const SizedBox(height: 14),
+                        _PublishProgressCard(
+                          colors: colors,
+                          label: _publishLabel!,
+                          progress: _publishProgress,
+                        ),
                       ],
                     ],
                   ),
@@ -479,6 +571,125 @@ class _ReelMediaStage extends StatelessWidget {
   }
 }
 
+class _CoverImageRow extends StatelessWidget {
+  const _CoverImageRow({
+    required this.colors,
+    required this.coverImage,
+    required this.onPick,
+    required this.onClear,
+  });
+
+  final DiscoverColors colors;
+  final XFile? coverImage;
+  final VoidCallback onPick;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final image = coverImage;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: colors.searchFill,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colors.border),
+      ),
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: SizedBox(
+              width: 58,
+              height: 58,
+              child: image == null
+                  ? DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: colors.card,
+                        border: Border.all(color: colors.border),
+                      ),
+                      child: Icon(
+                        Icons.image_outlined,
+                        color: colors.textMuted,
+                        size: 24,
+                      ),
+                    )
+                  : Image.file(File(image.path), fit: BoxFit.cover),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Cover image',
+                  style: AppTextStyles.labelLarge.copyWith(
+                    color: colors.textPrimary,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 0,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  image == null ? 'Optional custom poster frame' : image.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.bodySmall.copyWith(
+                    color: colors.textMuted,
+                    letterSpacing: 0,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: image == null ? 'Choose cover' : 'Replace cover',
+            onPressed: onPick,
+            icon: const Icon(Icons.add_photo_alternate_outlined),
+          ),
+          if (image != null)
+            IconButton(
+              tooltip: 'Remove cover',
+              onPressed: onClear,
+              icon: const Icon(Icons.close_rounded),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PublishProgressCard extends StatelessWidget {
+  const _PublishProgressCard({
+    required this.colors,
+    required this.label,
+    required this.progress,
+  });
+
+  final DiscoverColors colors;
+  final String label;
+  final double? progress;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: AppTextStyles.labelLarge.copyWith(
+            color: colors.textSecondary,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0,
+          ),
+        ),
+        const SizedBox(height: 8),
+        LinearProgressIndicator(value: progress),
+      ],
+    );
+  }
+}
+
 class _DurationControl extends StatelessWidget {
   const _DurationControl({
     required this.colors,
@@ -620,6 +831,34 @@ String? _contentTypeFor(String fileName) {
   if (lower.endsWith('.mp4')) return 'video/mp4';
   if (lower.endsWith('.mov')) return 'video/quicktime';
   return null;
+}
+
+String? _imageContentTypeFor(XFile image) {
+  final mimeType = image.mimeType;
+  if (mimeType == 'image/jpeg' ||
+      mimeType == 'image/png' ||
+      mimeType == 'image/webp' ||
+      mimeType == 'image/avif') {
+    return mimeType;
+  }
+  final lower = image.path.toLowerCase();
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  if (lower.endsWith('.avif')) return 'image/avif';
+  return null;
+}
+
+String _imageFileName(XFile image) {
+  final name = image.name.trim();
+  if (name.isNotEmpty) return name;
+  final extension = switch (_imageContentTypeFor(image)) {
+    'image/png' => 'png',
+    'image/webp' => 'webp',
+    'image/avif' => 'avif',
+    _ => 'jpg',
+  };
+  return 'tierloom-reel-cover.$extension';
 }
 
 String _filePickerErrorMessage(PlatformException error) {

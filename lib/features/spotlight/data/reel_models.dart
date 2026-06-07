@@ -39,15 +39,26 @@ class SpotlightReel {
     required this.creatorId,
     required this.creator,
     required this.caption,
+    this.reelType = 'STANDARD',
     required this.hashtags,
     required this.brandMentions,
     required this.campaignTags,
+    this.taggedUsers = const [],
+    this.mentionedUsers = const [],
     required this.videoUrl,
     required this.playbackUrl,
     this.thumbnailUrl,
+    this.coverImageUrl,
     required this.durationMs,
     this.width,
     this.height,
+    this.location,
+    this.musicName,
+    this.musicArtist,
+    this.musicDurationMs,
+    this.allowComments = true,
+    this.allowLikes = true,
+    this.allowShares = true,
     required this.counts,
     required this.viewerHasLiked,
     required this.viewerHasSaved,
@@ -59,15 +70,26 @@ class SpotlightReel {
   final String creatorId;
   final ReelCreator creator;
   final String caption;
+  final String reelType;
   final List<String> hashtags;
   final List<String> brandMentions;
   final List<String> campaignTags;
+  final List<String> taggedUsers;
+  final List<String> mentionedUsers;
   final String videoUrl;
   final String playbackUrl;
   final String? thumbnailUrl;
+  final String? coverImageUrl;
   final int durationMs;
   final int? width;
   final int? height;
+  final String? location;
+  final String? musicName;
+  final String? musicArtist;
+  final int? musicDurationMs;
+  final bool allowComments;
+  final bool allowLikes;
+  final bool allowShares;
   final ReelCounts counts;
   final bool viewerHasLiked;
   final bool viewerHasSaved;
@@ -81,9 +103,10 @@ class SpotlightReel {
   String get title => caption;
   String get body => caption;
   String get mediaMeta => creator.category;
-  String? get previewImageUrl => thumbnailUrl;
+  String? get previewImageUrl => thumbnailUrl ?? coverImageUrl;
   String get mediaUrl => playbackUrl.isNotEmpty ? playbackUrl : videoUrl;
   String get role => creator.role;
+  bool get isImageSpotlight => reelType.toUpperCase() == 'IMAGE';
 
   double get aspectRatio {
     if (width != null && height != null && width! > 0 && height! > 0) {
@@ -103,15 +126,26 @@ class SpotlightReel {
       creatorId: creatorId,
       creator: creator.copyWith(viewerFollowsCreator: viewerFollowsCreator),
       caption: caption,
+      reelType: reelType,
       hashtags: hashtags,
       brandMentions: brandMentions,
       campaignTags: campaignTags,
+      taggedUsers: taggedUsers,
+      mentionedUsers: mentionedUsers,
       videoUrl: videoUrl,
       playbackUrl: playbackUrl,
       thumbnailUrl: thumbnailUrl,
+      coverImageUrl: coverImageUrl,
       durationMs: durationMs,
       width: width,
       height: height,
+      location: location,
+      musicName: musicName,
+      musicArtist: musicArtist,
+      musicDurationMs: musicDurationMs,
+      allowComments: allowComments,
+      allowLikes: allowLikes,
+      allowShares: allowShares,
       counts: counts ?? this.counts,
       viewerHasLiked: viewerHasLiked ?? this.viewerHasLiked,
       viewerHasSaved: viewerHasSaved ?? this.viewerHasSaved,
@@ -134,15 +168,41 @@ class SpotlightReel {
       creatorId: _string(json['creatorId']) ?? creator.id,
       creator: creator,
       caption: _string(json['caption']) ?? '',
+      reelType: _string(json['reelType']) ?? 'STANDARD',
       hashtags: _stringList(json['hashtags']),
       brandMentions: _stringList(json['brandMentions']),
       campaignTags: _stringList(json['campaignTags']),
+      taggedUsers: _stringList(json['taggedUsers']),
+      mentionedUsers: _stringList(json['mentionedUsers']),
       videoUrl: videoUrl,
       playbackUrl: playbackUrl,
       thumbnailUrl: _string(json['thumbnailUrl']),
+      coverImageUrl: _string(json['coverImageUrl']),
       durationMs: _int(json['durationMs']) ?? 0,
       width: _int(json['width']),
       height: _int(json['height']),
+      location: _string(json['location']),
+      musicName:
+          _string(json['musicName']) ??
+          _string(_record(json['music'])?['name']),
+      musicArtist:
+          _string(json['musicArtist']) ??
+          _string(_record(json['music'])?['artist']),
+      musicDurationMs:
+          _int(json['musicDurationMs']) ??
+          _int(_record(json['music'])?['durationMs']),
+      allowComments:
+          _bool(json['allowComments']) ??
+          _bool(_record(json['permissions'])?['comments']) ??
+          true,
+      allowLikes:
+          _bool(json['allowLikes']) ??
+          _bool(_record(json['permissions'])?['likes']) ??
+          true,
+      allowShares:
+          _bool(json['allowShares']) ??
+          _bool(_record(json['permissions'])?['shares']) ??
+          true,
       counts: ReelCounts.fromJson(json['counts']),
       viewerHasLiked: _bool(_record(json['viewer'])?['hasLiked']) ?? false,
       viewerHasSaved: _bool(_record(json['viewer'])?['hasSaved']) ?? false,
@@ -300,6 +360,17 @@ class ReelFollowState {
   }
 }
 
+enum ReelPublishStage {
+  preparing,
+  uploadingVideo,
+  uploadingCover,
+  publishing,
+  success,
+}
+
+typedef ReelPublishProgress =
+    void Function(ReelPublishStage stage, double? progress);
+
 class ReelCommentsPage {
   const ReelCommentsPage({
     required this.comments,
@@ -423,22 +494,46 @@ class ReelCreateDraft {
   const ReelCreateDraft({
     required this.caption,
     required this.attachment,
+    this.coverAttachment,
     this.durationMs = 15000,
     this.width,
     this.height,
+    this.reelType = 'STANDARD',
+    this.visibility = 'PUBLIC',
     this.hashtags = const [],
     this.brandMentions = const [],
     this.campaignTags = const [],
+    this.taggedUsers = const [],
+    this.mentionedUsers = const [],
+    this.location,
+    this.musicName,
+    this.musicArtist,
+    this.musicDurationMs,
+    this.allowComments = true,
+    this.allowLikes = true,
+    this.allowShares = true,
   });
 
   final String caption;
   final ReelAttachment attachment;
+  final ReelAttachment? coverAttachment;
   final int durationMs;
   final int? width;
   final int? height;
+  final String reelType;
+  final String visibility;
   final List<String> hashtags;
   final List<String> brandMentions;
   final List<String> campaignTags;
+  final List<String> taggedUsers;
+  final List<String> mentionedUsers;
+  final String? location;
+  final String? musicName;
+  final String? musicArtist;
+  final int? musicDurationMs;
+  final bool allowComments;
+  final bool allowLikes;
+  final bool allowShares;
 }
 
 class ReelAttachment {
