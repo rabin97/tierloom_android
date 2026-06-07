@@ -46,6 +46,8 @@ import 'features/workspace/workspace_screen.dart';
 // In a production app this is typically injected via a DI framework
 // (get_it, riverpod, etc.). Top-level singleton keeps bootstrap minimal.
 final ThemeProvider themeProvider = ThemeProvider();
+final RouteObserver<PageRoute<dynamic>> tierloomRouteObserver =
+    RouteObserver<PageRoute<dynamic>>();
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -122,6 +124,7 @@ class _TierloomAppState extends State<TierloomApp> {
       builder: (context, _) {
         return MaterialApp(
           navigatorKey: _navigatorKey,
+          navigatorObservers: [tierloomRouteObserver],
           title: 'Tierloom',
           debugShowCheckedModeBanner: false,
 
@@ -240,7 +243,7 @@ class TierloomShell extends StatefulWidget {
   State<TierloomShell> createState() => _TierloomShellState();
 }
 
-class _TierloomShellState extends State<TierloomShell> {
+class _TierloomShellState extends State<TierloomShell> with RouteAware {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   final _discoverActionController = DiscoverActionController();
   int _selectedIndex = 0;
@@ -249,6 +252,7 @@ class _TierloomShellState extends State<TierloomShell> {
   String? _spotlightReelId;
   bool _isInboxOpen = false;
   bool _isDiscoverChromeVisible = true;
+  bool _isRouteVisible = true;
 
   @override
   void initState() {
@@ -259,9 +263,29 @@ class _TierloomShellState extends State<TierloomShell> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route is PageRoute) {
+      tierloomRouteObserver.subscribe(this, route);
+    }
+  }
+
+  @override
   void dispose() {
+    tierloomRouteObserver.unsubscribe(this);
     _discoverActionController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didPushNext() {
+    setState(() => _isRouteVisible = false);
+  }
+
+  @override
+  void didPopNext() {
+    setState(() => _isRouteVisible = true);
   }
 
   @override
@@ -446,6 +470,7 @@ class _TierloomShellState extends State<TierloomShell> {
       case 1:
         return SpotlightScreen(
           initialReelId: _spotlightReelId,
+          isVisible: _isRouteVisible,
           onCreate: _openInstagramPostCreator,
         );
       case 2:

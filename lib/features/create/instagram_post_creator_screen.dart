@@ -1431,7 +1431,7 @@ class _InstagramShareButton extends StatelessWidget {
                   strokeWidth: 2.5,
                   color: Colors.white,
                 ),
-            )
+              )
             : Text(
                 label,
                 style: AppTextStyles.titleMedium.copyWith(
@@ -2237,18 +2237,22 @@ class _MediaCollection {
 }
 
 Future<List<_MediaCollection>> _loadMediaCollections() async {
+  final filter = _recentFirstMediaFilter();
   final common = await PhotoManager.getAssetPathList(
     hasAll: true,
     onlyAll: false,
     type: RequestType.common,
+    filterOption: filter,
   );
   final videos = await PhotoManager.getAssetPathList(
     onlyAll: true,
     type: RequestType.video,
+    filterOption: _recentFirstMediaFilter(),
   );
   final photos = await PhotoManager.getAssetPathList(
     onlyAll: true,
     type: RequestType.image,
+    filterOption: _recentFirstMediaFilter(),
   );
 
   final collections = <_MediaCollection>[];
@@ -2282,6 +2286,15 @@ Future<List<_MediaCollection>> _loadMediaCollections() async {
   }
 
   return collections;
+}
+
+FilterOptionGroup _recentFirstMediaFilter() {
+  return FilterOptionGroup(
+    orders: const [
+      OrderOption(type: OrderOptionType.updateDate, asc: false),
+      OrderOption(type: OrderOptionType.createDate, asc: false),
+    ],
+  );
 }
 
 AssetPathEntity? _firstAlbumOrNull(Iterable<AssetPathEntity> albums) {

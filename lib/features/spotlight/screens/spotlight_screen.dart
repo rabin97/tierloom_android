@@ -23,6 +23,7 @@ class SpotlightScreen extends StatefulWidget {
   const SpotlightScreen({
     super.key,
     this.initialReelId,
+    this.isVisible = true,
     this.onCreate,
     ReelFeedRepository? reelRepository,
     DiscoverFeedRepository? feedRepository,
@@ -30,6 +31,7 @@ class SpotlightScreen extends StatefulWidget {
        _legacyFeedRepository = feedRepository;
 
   final String? initialReelId;
+  final bool isVisible;
   final VoidCallback? onCreate;
   final ReelFeedRepository? _reelRepository;
   final DiscoverFeedRepository? _legacyFeedRepository;
@@ -68,7 +70,7 @@ class _SpotlightScreenState extends State<SpotlightScreen> {
   bool _hasMore = true;
   bool _isInitialLoading = true;
   bool _isLoadingMore = false;
-  bool _isMuted = true;
+  bool _isMuted = false;
   int _activeIndex = 0;
   String? _error;
   final Map<String, bool> _likeOverrides = {};
@@ -441,7 +443,7 @@ class _SpotlightScreenState extends State<SpotlightScreen> {
     try {
       final raw = await _audioPreferenceStorage.read(key: _audioPreferenceKey);
       if (!mounted || raw == null) return;
-      setState(() => _isMuted = raw != 'false');
+      setState(() => _isMuted = raw == 'true');
     } catch (_) {}
   }
 
@@ -499,7 +501,7 @@ class _SpotlightScreenState extends State<SpotlightScreen> {
                   final reel = reels[index];
                   return _SpotlightVideoPage(
                     reel: reel,
-                    isActive: index == _activeIndex,
+                    isActive: widget.isVisible && index == _activeIndex,
                     isMuted: _isMuted,
                     likeCount: _resolveLikeCount(reel),
                     commentCount: _resolveCommentCount(reel),
@@ -1410,13 +1412,15 @@ class _SpotlightVideoPage extends StatelessWidget {
           isMuted: isMuted,
           onToggleAudio: onToggleAudio,
         ),
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Colors.black54, Colors.transparent, Colors.black87],
-              stops: [0, 0.42, 1],
+        const IgnorePointer(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Colors.black54, Colors.transparent, Colors.black87],
+                stops: [0, 0.42, 1],
+              ),
             ),
           ),
         ),
@@ -1483,6 +1487,8 @@ class _SpotlightVideoSurfaceState extends State<_SpotlightVideoSurface> {
   VideoPlayerController? _controller;
   Future<void>? _initializeFuture;
   String? _activeUrl;
+  bool _isPausedByUser = false;
+  bool _loadFailed = false;
 
   @override
   void initState() {
@@ -1524,6 +1530,8 @@ class _SpotlightVideoSurfaceState extends State<_SpotlightVideoSurface> {
     if (_activeUrl == url && _controller != null) return;
     _disposeController();
     _activeUrl = url;
+    _isPausedByUser = false;
+    _loadFailed = false;
 
     final controller = VideoPlayerController.networkUrl(
       Uri.parse(url),
@@ -1535,17 +1543,19 @@ class _SpotlightVideoSurfaceState extends State<_SpotlightVideoSurface> {
         .then((_) async {
           await controller.setLooping(true);
           await controller.setVolume(widget.isMuted ? 0 : 1);
-          if (widget.isActive) await controller.play();
+          if (widget.isActive && !_isPausedByUser) await controller.play();
           if (mounted) setState(() {});
         })
         .catchError((_) {
-          if (mounted) setState(() {});
+          if (mounted) setState(() => _loadFailed = true);
         });
   }
 
   void _disposeController() {
     _activeUrl = null;
     _initializeFuture = null;
+    _isPausedByUser = false;
+    _loadFailed = false;
     final controller = _controller;
     _controller = null;
     unawaited(controller?.dispose());
@@ -1554,7 +1564,7 @@ class _SpotlightVideoSurfaceState extends State<_SpotlightVideoSurface> {
   void _syncPlayback() {
     final controller = _controller;
     if (controller == null || !controller.value.isInitialized) return;
-    if (widget.isActive) {
+    if (widget.isActive && !_isPausedByUser) {
       unawaited(controller.play());
     } else {
       unawaited(controller.pause());
@@ -1567,13 +1577,29 @@ class _SpotlightVideoSurfaceState extends State<_SpotlightVideoSurface> {
     unawaited(controller.setVolume(widget.isMuted ? 0 : 1));
   }
 
+  void _togglePlayback() {
+    if (widget.reel.isImageSpotlight || !widget.isActive) return;
+    final controller = _controller;
+    if (controller == null || !controller.value.isInitialized) return;
+
+    if (controller.value.isPlaying) {
+      setState(() => _isPausedByUser = true);
+      unawaited(controller.pause());
+      return;
+    }
+
+    setState(() => _isPausedByUser = false);
+    unawaited(controller.play());
+  }
+
   @override
   Widget build(BuildContext context) {
     final imageUrl = widget.reel.previewImageUrl;
     final controller = _controller;
 
-    return DecoratedBox(
-      decoration: const BoxDecoration(color: Colors.black),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _togglePlayback,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -1589,11 +1615,14 @@ class _SpotlightVideoSurfaceState extends State<_SpotlightVideoSurface> {
                     ),
                   );
                 }
-                return _SpotlightPoster(
-                  imageUrl: imageUrl,
-                  reel: widget.reel,
-                  showPlay: true,
-                );
+                if (_loadFailed) {
+                  return _SpotlightPoster(
+                    imageUrl: imageUrl,
+                    reel: widget.reel,
+                    showPlay: false,
+                  );
+                }
+                return const _SpotlightVideoLoader();
               },
             )
           else
@@ -1602,6 +1631,11 @@ class _SpotlightVideoSurfaceState extends State<_SpotlightVideoSurface> {
               reel: widget.reel,
               showPlay: !widget.reel.isImageSpotlight,
             ),
+          if (!widget.reel.isImageSpotlight &&
+              controller != null &&
+              controller.value.isInitialized &&
+              _isPausedByUser)
+            const Center(child: _SpotlightPausedIndicator()),
           if (!widget.reel.isImageSpotlight)
             Positioned(
               left: 16,
@@ -1612,6 +1646,49 @@ class _SpotlightVideoSurfaceState extends State<_SpotlightVideoSurface> {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _SpotlightVideoLoader extends StatelessWidget {
+  const _SpotlightVideoLoader();
+
+  @override
+  Widget build(BuildContext context) {
+    return const DecoratedBox(
+      decoration: BoxDecoration(color: Colors.black),
+      child: Center(
+        child: SizedBox(
+          width: 34,
+          height: 34,
+          child: CircularProgressIndicator(
+            strokeWidth: 2.4,
+            color: Colors.white,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SpotlightPausedIndicator extends StatelessWidget {
+  const _SpotlightPausedIndicator();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 64,
+      height: 64,
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.34),
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white.withValues(alpha: 0.42)),
+      ),
+      child: const Icon(
+        Icons.play_arrow_rounded,
+        color: Colors.white,
+        size: 42,
       ),
     );
   }
