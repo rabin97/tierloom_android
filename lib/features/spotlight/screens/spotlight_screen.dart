@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shimmer/shimmer.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../../core/platform/native_share_service.dart';
@@ -18,6 +20,81 @@ import '../../profile/profile_screen.dart';
 import '../data/reel_api_service.dart';
 import '../data/reel_models.dart';
 import '../utils/reel_share_links.dart';
+
+// Manages a sliding window of pre-initialized VideoPlayerControllers so that
+// videos adjacent to the current page are ready before the user swipes to them.
+class _VideoControllerPool {
+  static const _ahead = 2;
+  static const _behind = 1;
+
+  final Map<int, VideoPlayerController> _controllers = {};
+  final Map<int, Future<void>> _futures = {};
+  bool _isMuted = false;
+
+  void update({
+    required int activeIndex,
+    required List<SpotlightReel> reels,
+    required bool isMuted,
+  }) {
+    _isMuted = isMuted;
+
+    final keep = <int>{};
+    for (var i = activeIndex - _behind; i <= activeIndex + _ahead; i++) {
+      if (i >= 0 && i < reels.length) keep.add(i);
+    }
+
+    // Dispose controllers outside the window.
+    for (final idx in List.of(_controllers.keys)) {
+      if (!keep.contains(idx)) {
+        _controllers.remove(idx)?.dispose();
+        _futures.remove(idx);
+      }
+    }
+
+    // Initialize any in-window controllers that aren't created yet.
+    for (final idx in keep) {
+      if (_controllers.containsKey(idx)) continue;
+      final reel = reels[idx];
+      if (reel.isImageSpotlight) continue;
+      final url = reel.mediaUrl.trim();
+      if (url.isEmpty || Uri.tryParse(url) == null) continue;
+
+      final ctrl = VideoPlayerController.networkUrl(
+        Uri.parse(url),
+        videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
+      );
+      _controllers[idx] = ctrl;
+      _futures[idx] = ctrl
+          .initialize()
+          .then((_) async {
+            await ctrl.setLooping(true);
+            await ctrl.setVolume(_isMuted ? 0 : 1);
+            // Active controller is told to play by the surface via isActive prop.
+          })
+          .catchError((_) {});
+    }
+  }
+
+  void syncVolume(bool isMuted) {
+    _isMuted = isMuted;
+    for (final ctrl in _controllers.values) {
+      if (ctrl.value.isInitialized) {
+        unawaited(ctrl.setVolume(isMuted ? 0 : 1));
+      }
+    }
+  }
+
+  VideoPlayerController? controllerAt(int index) => _controllers[index];
+  Future<void>? futureAt(int index) => _futures[index];
+
+  void dispose() {
+    for (final ctrl in _controllers.values) {
+      ctrl.dispose();
+    }
+    _controllers.clear();
+    _futures.clear();
+  }
+}
 
 class SpotlightScreen extends StatefulWidget {
   const SpotlightScreen({
@@ -63,6 +140,7 @@ class _SpotlightScreenState extends State<SpotlightScreen> {
   late final bool _ownsRepository;
   final _pageController = PageController();
   final _shareService = const NativeShareService();
+  final _pool = _VideoControllerPool();
 
   List<SpotlightReel> _reels = const [];
   String? _nextCursor;
@@ -108,6 +186,7 @@ class _SpotlightScreenState extends State<SpotlightScreen> {
 
   @override
   void dispose() {
+    _pool.dispose();
     _pageController.dispose();
     if (_ownsRepository) _repository.close();
     super.dispose();
@@ -141,6 +220,7 @@ class _SpotlightScreenState extends State<SpotlightScreen> {
         _nextCursor = page.nextCursor;
         _hasMore = page.hasMore;
       });
+      _pool.update(activeIndex: 0, reels: _reels, isMuted: _isMuted);
       _trackVisibleReel(0);
       _queueLoadMoreIfNeeded();
     } catch (error) {
@@ -171,6 +251,7 @@ class _SpotlightScreenState extends State<SpotlightScreen> {
         _nextCursor = page.nextCursor;
         _hasMore = page.hasMore;
       });
+      _pool.update(activeIndex: _activeIndex, reels: _reels, isMuted: _isMuted);
       _queueLoadMoreIfNeeded();
     } catch (error) {
       if (!mounted) return;
@@ -450,6 +531,7 @@ class _SpotlightScreenState extends State<SpotlightScreen> {
   void _toggleAudio() {
     final nextMuted = !_isMuted;
     setState(() => _isMuted = nextMuted);
+    _pool.syncVolume(nextMuted);
     unawaited(
       _audioPreferenceStorage.write(
         key: _audioPreferenceKey,
@@ -494,6 +576,11 @@ class _SpotlightScreenState extends State<SpotlightScreen> {
                 itemCount: reels.length,
                 onPageChanged: (index) {
                   setState(() => _activeIndex = index);
+                  _pool.update(
+                    activeIndex: index,
+                    reels: reels,
+                    isMuted: _isMuted,
+                  );
                   _trackVisibleReel(index);
                   if (index >= reels.length - 3) _loadMore();
                 },
@@ -503,6 +590,8 @@ class _SpotlightScreenState extends State<SpotlightScreen> {
                     reel: reel,
                     isActive: widget.isVisible && index == _activeIndex,
                     isMuted: _isMuted,
+                    preloadedController: _pool.controllerAt(index),
+                    preloadFuture: _pool.futureAt(index),
                     likeCount: _resolveLikeCount(reel),
                     commentCount: _resolveCommentCount(reel),
                     viewCount: reel.counts.views,
@@ -1349,6 +1438,8 @@ class _SpotlightVideoPage extends StatelessWidget {
     required this.reel,
     required this.isActive,
     required this.isMuted,
+    this.preloadedController,
+    this.preloadFuture,
     required this.likeCount,
     required this.commentCount,
     required this.viewCount,
@@ -1376,6 +1467,8 @@ class _SpotlightVideoPage extends StatelessWidget {
   final SpotlightReel reel;
   final bool isActive;
   final bool isMuted;
+  final VideoPlayerController? preloadedController;
+  final Future<void>? preloadFuture;
   final int likeCount;
   final int commentCount;
   final int viewCount;
@@ -1410,6 +1503,8 @@ class _SpotlightVideoPage extends StatelessWidget {
           reel: reel,
           isActive: isActive,
           isMuted: isMuted,
+          preloadedController: preloadedController,
+          preloadFuture: preloadFuture,
           onToggleAudio: onToggleAudio,
         ),
         const IgnorePointer(
@@ -1472,78 +1567,114 @@ class _SpotlightVideoSurface extends StatefulWidget {
     required this.isActive,
     required this.isMuted,
     required this.onToggleAudio,
+    this.preloadedController,
+    this.preloadFuture,
   });
 
   final SpotlightReel reel;
   final bool isActive;
   final bool isMuted;
   final VoidCallback onToggleAudio;
+  // When provided by the pool, we use this controller and don't own its lifecycle.
+  final VideoPlayerController? preloadedController;
+  final Future<void>? preloadFuture;
 
   @override
   State<_SpotlightVideoSurface> createState() => _SpotlightVideoSurfaceState();
 }
 
 class _SpotlightVideoSurfaceState extends State<_SpotlightVideoSurface> {
-  VideoPlayerController? _controller;
-  Future<void>? _initializeFuture;
-  String? _activeUrl;
+  // Self-managed controller, used only when the pool hasn't provided one.
+  VideoPlayerController? _ownedController;
+  Future<void>? _ownedInitFuture;
+  String? _ownedUrl;
+
   bool _isPausedByUser = false;
   bool _loadFailed = false;
+  Future<void>? _observedInitFuture;
+
+  VideoPlayerController? get _ctrl =>
+      widget.preloadedController ?? _ownedController;
+
+  Future<void>? get _initFuture => widget.preloadedController != null
+      ? widget.preloadFuture
+      : _ownedInitFuture;
 
   @override
   void initState() {
     super.initState();
-    _configureController();
+    if (widget.preloadedController == null) _initOwned();
+    _observeInitFuture();
+    _syncPlayback();
   }
 
   @override
-  void didUpdateWidget(_SpotlightVideoSurface oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.reel.mediaUrl != widget.reel.mediaUrl) {
-      _configureController();
-      return;
+  void didUpdateWidget(_SpotlightVideoSurface old) {
+    super.didUpdateWidget(old);
+
+    if (widget.preloadedController != null) {
+      // Pool is managing this controller.
+      if (old.preloadedController == null) {
+        // Switched from self-managed to pool; release our owned controller.
+        _disposeOwned();
+      } else if (old.preloadedController != widget.preloadedController) {
+        // Pool swapped to a different controller (URL change); reset user-state.
+        _isPausedByUser = false;
+        _loadFailed = false;
+      }
+      if (old.isActive != widget.isActive ||
+          old.preloadedController != widget.preloadedController) {
+        _syncPlayback();
+      }
+      if (old.isMuted != widget.isMuted) _syncVolume();
+      _observeInitFuture();
+    } else {
+      // Self-managed fallback.
+      if (old.reel.mediaUrl != widget.reel.mediaUrl) {
+        _initOwned();
+        _observeInitFuture();
+        return;
+      }
+      if (old.isActive != widget.isActive) _syncPlayback();
+      if (old.isMuted != widget.isMuted) _syncVolume();
+      _observeInitFuture();
     }
-    if (oldWidget.isActive != widget.isActive) _syncPlayback();
-    if (oldWidget.isMuted != widget.isMuted) _syncVolume();
   }
 
   @override
   void dispose() {
-    final controller = _controller;
-    _controller = null;
-    controller?.dispose();
+    _disposeOwned();
+    // Preloaded controller is owned by the pool — do not dispose it here.
     super.dispose();
   }
 
-  void _configureController() {
+  void _initOwned() {
     if (widget.reel.isImageSpotlight) {
-      _disposeController();
+      _disposeOwned();
       return;
     }
-
     final url = widget.reel.mediaUrl.trim();
     if (url.isEmpty || Uri.tryParse(url) == null) {
-      _disposeController();
+      _disposeOwned();
       return;
     }
-
-    if (_activeUrl == url && _controller != null) return;
-    _disposeController();
-    _activeUrl = url;
+    if (_ownedUrl == url && _ownedController != null) return;
+    _disposeOwned();
+    _ownedUrl = url;
     _isPausedByUser = false;
     _loadFailed = false;
 
-    final controller = VideoPlayerController.networkUrl(
+    final ctrl = VideoPlayerController.networkUrl(
       Uri.parse(url),
       videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
     );
-    _controller = controller;
-    _initializeFuture = controller
+    _ownedController = ctrl;
+    _ownedInitFuture = ctrl
         .initialize()
         .then((_) async {
-          await controller.setLooping(true);
-          await controller.setVolume(widget.isMuted ? 0 : 1);
-          if (widget.isActive && !_isPausedByUser) await controller.play();
+          await ctrl.setLooping(true);
+          await ctrl.setVolume(widget.isMuted ? 0 : 1);
+          if (widget.isActive && !_isPausedByUser) await ctrl.play();
           if (mounted) setState(() {});
         })
         .catchError((_) {
@@ -1551,51 +1682,70 @@ class _SpotlightVideoSurfaceState extends State<_SpotlightVideoSurface> {
         });
   }
 
-  void _disposeController() {
-    _activeUrl = null;
-    _initializeFuture = null;
+  void _observeInitFuture() {
+    final ctrl = _ctrl;
+    final future = _initFuture;
+    if (ctrl == null ||
+        future == null ||
+        identical(future, _observedInitFuture)) {
+      return;
+    }
+    _observedInitFuture = future;
+    unawaited(
+      future.then((_) {
+        if (!mounted || _ctrl != ctrl) return;
+        _syncVolume();
+        _syncPlayback();
+        setState(() {});
+      }),
+    );
+  }
+
+  void _disposeOwned() {
+    _ownedUrl = null;
+    _ownedInitFuture = null;
     _isPausedByUser = false;
     _loadFailed = false;
-    final controller = _controller;
-    _controller = null;
-    unawaited(controller?.dispose());
+    final ctrl = _ownedController;
+    _ownedController = null;
+    unawaited(ctrl?.dispose());
   }
 
   void _syncPlayback() {
-    final controller = _controller;
-    if (controller == null || !controller.value.isInitialized) return;
+    final ctrl = _ctrl;
+    if (ctrl == null || !ctrl.value.isInitialized) return;
     if (widget.isActive && !_isPausedByUser) {
-      unawaited(controller.play());
+      unawaited(ctrl.play());
     } else {
-      unawaited(controller.pause());
+      unawaited(ctrl.pause());
     }
   }
 
   void _syncVolume() {
-    final controller = _controller;
-    if (controller == null || !controller.value.isInitialized) return;
-    unawaited(controller.setVolume(widget.isMuted ? 0 : 1));
+    final ctrl = _ctrl;
+    if (ctrl == null || !ctrl.value.isInitialized) return;
+    unawaited(ctrl.setVolume(widget.isMuted ? 0 : 1));
   }
 
   void _togglePlayback() {
     if (widget.reel.isImageSpotlight || !widget.isActive) return;
-    final controller = _controller;
-    if (controller == null || !controller.value.isInitialized) return;
+    final ctrl = _ctrl;
+    if (ctrl == null || !ctrl.value.isInitialized) return;
 
-    if (controller.value.isPlaying) {
+    if (ctrl.value.isPlaying) {
       setState(() => _isPausedByUser = true);
-      unawaited(controller.pause());
+      unawaited(ctrl.pause());
       return;
     }
 
     setState(() => _isPausedByUser = false);
-    unawaited(controller.play());
+    unawaited(ctrl.play());
   }
 
   @override
   Widget build(BuildContext context) {
     final imageUrl = widget.reel.previewImageUrl;
-    final controller = _controller;
+    final ctrl = _ctrl;
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -1603,26 +1753,30 @@ class _SpotlightVideoSurfaceState extends State<_SpotlightVideoSurface> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          if (controller != null)
+          if (ctrl != null)
             FutureBuilder<void>(
-              future: _initializeFuture,
+              future: _initFuture,
               builder: (context, snapshot) {
-                if (controller.value.isInitialized) {
+                if (ctrl.value.isInitialized) {
                   return _SpotlightMediaStage(
                     child: AspectRatio(
-                      aspectRatio: controller.value.aspectRatio,
-                      child: VideoPlayer(controller),
+                      aspectRatio: ctrl.value.aspectRatio,
+                      child: VideoPlayer(ctrl),
                     ),
                   );
                 }
-                if (_loadFailed) {
+                // Show error poster when init finished but controller is still
+                // not initialized (means it failed).
+                if (_loadFailed ||
+                    (snapshot.connectionState == ConnectionState.done &&
+                        !ctrl.value.isInitialized)) {
                   return _SpotlightPoster(
                     imageUrl: imageUrl,
                     reel: widget.reel,
                     showPlay: false,
                   );
                 }
-                return const _SpotlightVideoLoader();
+                return _SpotlightVideoLoader(thumbnailUrl: imageUrl);
               },
             )
           else
@@ -1632,8 +1786,8 @@ class _SpotlightVideoSurfaceState extends State<_SpotlightVideoSurface> {
               showPlay: !widget.reel.isImageSpotlight,
             ),
           if (!widget.reel.isImageSpotlight &&
-              controller != null &&
-              controller.value.isInitialized &&
+              ctrl != null &&
+              ctrl.value.isInitialized &&
               _isPausedByUser)
             const Center(child: _SpotlightPausedIndicator()),
           if (!widget.reel.isImageSpotlight)
@@ -1652,22 +1806,40 @@ class _SpotlightVideoSurfaceState extends State<_SpotlightVideoSurface> {
 }
 
 class _SpotlightVideoLoader extends StatelessWidget {
-  const _SpotlightVideoLoader();
+  const _SpotlightVideoLoader({this.thumbnailUrl});
+
+  final String? thumbnailUrl;
 
   @override
   Widget build(BuildContext context) {
-    return const DecoratedBox(
-      decoration: BoxDecoration(color: Colors.black),
-      child: Center(
-        child: SizedBox(
-          width: 34,
-          height: 34,
-          child: CircularProgressIndicator(
-            strokeWidth: 2.4,
-            color: Colors.white,
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (thumbnailUrl != null && thumbnailUrl!.isNotEmpty)
+          CachedNetworkImage(
+            imageUrl: thumbnailUrl!,
+            fit: BoxFit.cover,
+            fadeInDuration: Duration.zero,
+            errorWidget: (_, _, _) => const ColoredBox(color: Colors.black),
+          )
+        else
+          const ColoredBox(color: Colors.black),
+        Shimmer.fromColors(
+          baseColor: Colors.white.withValues(alpha: 0.04),
+          highlightColor: Colors.white.withValues(alpha: 0.13),
+          child: Container(color: Colors.white),
+        ),
+        const Center(
+          child: SizedBox(
+            width: 34,
+            height: 34,
+            child: CircularProgressIndicator(
+              strokeWidth: 2.4,
+              color: Colors.white,
+            ),
           ),
         ),
-      ),
+      ],
     );
   }
 }
@@ -1712,10 +1884,11 @@ class _SpotlightPoster extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           if (imageUrl != null)
-            Image.network(
-              imageUrl!,
+            CachedNetworkImage(
+              imageUrl: imageUrl!,
               fit: BoxFit.contain,
-              errorBuilder: (_, _, _) => _SpotlightFallbackArt(reel: reel),
+              errorWidget: (_, _, _) => _SpotlightFallbackArt(reel: reel),
+              placeholder: (_, _) => const ColoredBox(color: Colors.black),
             )
           else
             _SpotlightFallbackArt(reel: reel),
@@ -2121,8 +2294,6 @@ class _SpotlightCreatorInfo extends StatelessWidget {
     );
   }
 }
-
-
 
 class _FollowPill extends StatelessWidget {
   const _FollowPill({

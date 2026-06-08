@@ -623,7 +623,9 @@ class _TierloomShellState extends State<TierloomShell> with RouteAware {
   }
 
   Widget get _body {
-    if (_isInboxOpen) return const InboxScreen();
+    if (_isInboxOpen) {
+      return InboxScreen(onBack: () => setState(() => _isInboxOpen = false));
+    }
 
     final destination = _menuDestination;
     if (destination == null) return _pageForIndex(_selectedIndex);

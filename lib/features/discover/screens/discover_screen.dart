@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../../../core/platform/native_share_service.dart';
+import '../../../core/theme/app_text_styles.dart';
 import '../../auth/data/auth_session_store.dart';
 import '../../profile/profile_screen.dart';
+import '../../search/screens/search_screen.dart';
 import '../data/discover_api_service.dart';
 import '../data/discover_models.dart';
 import '../utils/discover_colors.dart';
@@ -42,12 +44,14 @@ class DiscoverScreen extends StatefulWidget {
     super.key,
     DiscoverFeedRepository? feedRepository,
     String? singlePostId,
+    String? singlePostContextLabel,
     ValueChanged<bool>? onChromeVisibilityChanged,
     DiscoverActionController? actionController,
     VoidCallback? onOpenInbox,
     VoidCallback? onCreate,
   }) : _feedRepository = feedRepository,
        _singlePostId = singlePostId,
+       _singlePostContextLabel = singlePostContextLabel,
        _onChromeVisibilityChanged = onChromeVisibilityChanged,
        _actionController = actionController,
        _onOpenInbox = onOpenInbox,
@@ -55,6 +59,7 @@ class DiscoverScreen extends StatefulWidget {
 
   final DiscoverFeedRepository? _feedRepository;
   final String? _singlePostId;
+  final String? _singlePostContextLabel;
   final ValueChanged<bool>? _onChromeVisibilityChanged;
   final DiscoverActionController? _actionController;
   final VoidCallback? _onOpenInbox;
@@ -93,6 +98,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   double _lastScrollOffset = 0;
   double _scrollIntentDistance = 0;
   ScrollDirection _lastScrollDirection = ScrollDirection.idle;
+
+  bool get _isSearchResultPost =>
+      widget._singlePostId != null &&
+      widget._singlePostContextLabel?.trim().isNotEmpty == true;
 
   @override
   void initState() {
@@ -638,6 +647,15 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         .toList(growable: false);
   }
 
+  void _openSearch() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: '/search'),
+        builder: (_) => const SearchScreen(),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = DiscoverColors.of(context);
@@ -651,14 +669,21 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
             ClipRect(
               child: AnimatedAlign(
                 alignment: Alignment.bottomCenter,
-                heightFactor: _isChromeVisible ? 1 : 0,
+                heightFactor: _isSearchResultPost || _isChromeVisible ? 1 : 0,
                 duration: const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,
-                child: DiscoverHeader(
-                  colors: colors,
-                  onOpenInbox: widget._onOpenInbox,
-                  onCreate: widget._onCreate,
-                ),
+                child: _isSearchResultPost
+                    ? _DiscoverResultHeader(
+                        colors: colors,
+                        title: widget._singlePostContextLabel!.trim(),
+                        onBack: () => Navigator.of(context).maybePop(),
+                      )
+                    : DiscoverHeader(
+                        colors: colors,
+                        onSearchTap: _openSearch,
+                        onOpenInbox: widget._onOpenInbox,
+                        onCreate: widget._onCreate,
+                      ),
               ),
             ),
             Expanded(child: _buildFeed(colors)),
@@ -769,6 +794,56 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           profileId: profileId,
           username: username.isEmpty ? null : username,
           profileType: post.role,
+        ),
+      ),
+    );
+  }
+}
+
+class _DiscoverResultHeader extends StatelessWidget {
+  const _DiscoverResultHeader({
+    required this.colors,
+    required this.title,
+    required this.onBack,
+  });
+
+  final DiscoverColors colors;
+  final String title;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.chrome,
+        border: Border(bottom: BorderSide(color: colors.border)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(4, 6, 12, 7),
+        child: SizedBox(
+          height: 44,
+          child: Row(
+            children: [
+              IconButton(
+                onPressed: onBack,
+                tooltip: 'Back to search results',
+                icon: Icon(Icons.arrow_back_rounded, color: colors.textPrimary),
+              ),
+              const SizedBox(width: 2),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.titleMedium.copyWith(
+                    color: colors.textPrimary,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

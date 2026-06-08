@@ -9,11 +9,13 @@ class DiscoverHeader extends StatelessWidget {
   const DiscoverHeader({
     super.key,
     required this.colors,
+    this.onSearchTap,
     this.onOpenInbox,
     this.onCreate,
   });
 
   final DiscoverColors colors;
+  final VoidCallback? onSearchTap;
   final VoidCallback? onOpenInbox;
   final VoidCallback? onCreate;
 
@@ -49,31 +51,38 @@ class DiscoverHeader extends StatelessWidget {
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: Container(
-                height: 38,
-                decoration: BoxDecoration(
-                  color: colors.searchFill,
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: onSearchTap,
                   borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: colors.border),
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.search_rounded,
-                      color: colors.textMuted,
-                      size: 22,
+                  child: Ink(
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: colors.searchFill,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: colors.border),
                     ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Search',
-                      style: AppTextStyles.bodyLarge.copyWith(
-                        color: colors.textMuted,
-                        fontSize: 16,
-                        letterSpacing: 0,
-                      ),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.search_rounded,
+                          color: colors.textMuted,
+                          size: 22,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Search',
+                          style: AppTextStyles.bodyLarge.copyWith(
+                            color: colors.textMuted,
+                            fontSize: 16,
+                            letterSpacing: 0,
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),

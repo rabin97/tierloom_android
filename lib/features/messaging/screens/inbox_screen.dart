@@ -39,9 +39,10 @@ extension InboxFilterLabel on InboxFilter {
 // ─────────────────────────────────────────────────────────────────────────────
 
 class InboxScreen extends StatefulWidget {
-  const InboxScreen({super.key, MessagingRepository? repository})
+  const InboxScreen({super.key, this.onBack, MessagingRepository? repository})
     : _repository = repository;
 
+  final VoidCallback? onBack;
   final MessagingRepository? _repository;
 
   @override
@@ -202,6 +203,7 @@ class _InboxScreenState extends State<InboxScreen>
               totalUnread: _totalUnread,
               isSearchActive: _isSearchActive,
               searchController: _searchController,
+              onBack: widget.onBack,
               onSearchToggle: () {
                 setState(() {
                   _isSearchActive = !_isSearchActive;
@@ -329,6 +331,7 @@ class _InboxTopBar extends StatelessWidget {
     required this.totalUnread,
     required this.isSearchActive,
     required this.searchController,
+    required this.onBack,
     required this.onSearchToggle,
     required this.onSearchChanged,
   });
@@ -337,6 +340,7 @@ class _InboxTopBar extends StatelessWidget {
   final int totalUnread;
   final bool isSearchActive;
   final TextEditingController searchController;
+  final VoidCallback? onBack;
   final VoidCallback onSearchToggle;
   final ValueChanged<String> onSearchChanged;
 
@@ -350,6 +354,22 @@ class _InboxTopBar extends StatelessWidget {
             Expanded(
               child: Row(
                 children: [
+                  IconButton(
+                    onPressed: onBack,
+                    tooltip: 'Back',
+                    icon: Icon(
+                      Icons.arrow_back_ios_new_rounded,
+                      color: colors.textPrimary,
+                      size: 20,
+                    ),
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 36,
+                      height: 36,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
                   Text(
                     'Messages',
                     style: AppTextStyles.headlineSmall.copyWith(

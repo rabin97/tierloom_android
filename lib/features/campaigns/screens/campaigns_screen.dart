@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/app_text_styles.dart';
+import '../../auth/data/auth_session_store.dart';
+import '../../discover/utils/discover_colors.dart';
+import '../../discover/widgets/discover_avatar.dart';
 import '../data/campaign_api_service.dart';
 import '../data/campaign_models.dart';
 import '../utils/campaign_colors.dart';
@@ -9,8 +13,6 @@ import '../widgets/campaign_empty_or_error.dart';
 import '../widgets/campaign_feed_footer.dart';
 import '../widgets/campaign_feed_header.dart';
 import '../widgets/campaign_typography.dart';
-import '../../discover/utils/discover_colors.dart';
-import '../../discover/widgets/discover_header.dart';
 import 'campaign_details_screen.dart';
 
 class CampaignsScreen extends StatefulWidget {
@@ -181,7 +183,7 @@ class _CampaignsScreenState extends State<CampaignsScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
                 SliverToBoxAdapter(
-                  child: DiscoverHeader(colors: DiscoverColors.of(context)),
+                  child: _CampaignTopBar(colors: colors, title: 'Campaigns'),
                 ),
                 SliverToBoxAdapter(
                   child: CampaignFeedHeader(
@@ -254,6 +256,65 @@ class _CampaignsScreenState extends State<CampaignsScreen> {
                   ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CampaignTopBar extends StatelessWidget {
+  const _CampaignTopBar({required this.colors, required this.title});
+
+  final CampaignColors colors;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final user = authSessionStore.user;
+    final displayName = user?.displayName.isNotEmpty == true
+        ? user!.displayName
+        : 'Tierloom';
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.background,
+        border: Border(bottom: BorderSide(color: colors.border)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 7, 16, 8),
+        child: SizedBox(
+          height: 44,
+          child: Row(
+            children: [
+              Tooltip(
+                message: 'Open user menu',
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () => Scaffold.maybeOf(context)?.openDrawer(),
+                  child: DiscoverAvatar(
+                    name: displayName,
+                    imageUrl: user?.avatarUrl,
+                    size: 36,
+                    colors: DiscoverColors.of(context),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.titleLarge.copyWith(
+                    color: colors.textPrimary,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0,
+                    fontFamilyFallback: campaignFontFallback,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

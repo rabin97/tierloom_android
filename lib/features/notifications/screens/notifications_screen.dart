@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/network/api_exception.dart';
+import '../../../core/theme/app_text_styles.dart';
+import '../../auth/data/auth_session_store.dart';
 import '../../discover/utils/discover_colors.dart';
-import '../../discover/widgets/discover_header.dart';
+import '../../discover/widgets/discover_avatar.dart';
 import '../data/notification_api_service.dart';
 import '../data/notification_models.dart';
 
@@ -137,7 +139,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           child: CustomScrollView(
             slivers: [
               SliverToBoxAdapter(
-                child: DiscoverHeader(colors: DiscoverColors.of(context)),
+                child: _NotificationsTopBar(
+                  colors: colors,
+                  title: 'Notifications',
+                ),
               ),
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(0, 8, 0, 0),
@@ -237,6 +242,64 @@ class _NotificationGroup {
 
   final String label;
   final List<TierloomNotification> items;
+}
+
+class _NotificationsTopBar extends StatelessWidget {
+  const _NotificationsTopBar({required this.colors, required this.title});
+
+  final _NotificationColors colors;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final user = authSessionStore.user;
+    final displayName = user?.displayName.isNotEmpty == true
+        ? user!.displayName
+        : 'Tierloom';
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.chrome,
+        border: Border(bottom: BorderSide(color: colors.border)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 7, 16, 8),
+        child: SizedBox(
+          height: 44,
+          child: Row(
+            children: [
+              Tooltip(
+                message: 'Open user menu',
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () => Scaffold.maybeOf(context)?.openDrawer(),
+                  child: DiscoverAvatar(
+                    name: displayName,
+                    imageUrl: user?.avatarUrl,
+                    size: 36,
+                    colors: DiscoverColors.of(context),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.titleLarge.copyWith(
+                    color: colors.text,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _TriageCard extends StatelessWidget {
