@@ -367,6 +367,7 @@ class _TierloomShellState extends State<TierloomShell> with RouteAware {
                       ),
                     ),
               child: NavigationBar(
+                height: 56,
                 selectedIndex: _selectedIndex,
                 onDestinationSelected: _handleBottomDestinationSelected,
                 labelBehavior: NavigationDestinationLabelBehavior.alwaysHide,

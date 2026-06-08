@@ -336,21 +336,19 @@ class _WorkspaceMobileHeader extends StatelessWidget {
         border: Border(bottom: BorderSide(color: colors.border)),
       ),
       child: Padding(
-        padding: EdgeInsets.fromLTRB(16, isCampaignBoard ? 18 : 10, 16, 10),
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
         child: Row(
           children: [
             IconButton.filledTonal(
               onPressed: onOpenMenu,
-              icon: const Icon(Icons.menu_rounded),
+              icon: const Icon(Icons.menu_rounded, size: 20),
               tooltip: 'Open workspace menu',
               style: IconButton.styleFrom(
                 backgroundColor: colors.panel,
                 foregroundColor: colors.textPrimary,
-                fixedSize: Size.square(isCampaignBoard ? 56 : 48),
+                fixedSize: const Size.square(40),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(
-                    isCampaignBoard ? 28 : 12,
-                  ),
+                  borderRadius: BorderRadius.circular(12),
                   side: BorderSide(color: colors.border),
                 ),
               ),
@@ -366,7 +364,7 @@ class _WorkspaceMobileHeader extends StatelessWidget {
                     style: AppTextStyles.labelSmall.copyWith(
                       color: colors.textMuted,
                       fontWeight: FontWeight.w700,
-                      letterSpacing: isCampaignBoard ? 2.8 : 1.4,
+                      letterSpacing: 1.4,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -376,7 +374,7 @@ class _WorkspaceMobileHeader extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.titleLarge.copyWith(
                       color: colors.textPrimary,
-                      fontSize: isCampaignBoard ? 20 : 18,
+                      fontSize: 18,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 0,
                     ),

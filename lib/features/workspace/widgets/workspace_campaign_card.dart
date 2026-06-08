@@ -16,164 +16,64 @@ class WorkspaceCampaignCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final card = isDark ? const Color(0xFF111820) : Colors.white;
-    final panel = isDark ? const Color(0xFF202830) : const Color(0xFFF8FAFC);
     final border = isDark
         ? const Color(0xFF2C3845)
         : Colors.black.withValues(alpha: 0.07);
     final primary = isDark ? const Color(0xFFF7F7FA) : const Color(0xFF171717);
-    final secondary = isDark ? const Color(0xFFC3CAD6) : Colors.black54;
-    final muted = isDark ? const Color(0xFF8EA0B8) : Colors.black45;
+    final secondary = isDark ? const Color(0xFF8EA0B8) : Colors.black54;
 
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(22),
+      borderRadius: BorderRadius.circular(12),
       child: Container(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         decoration: BoxDecoration(
           color: card,
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(color: border),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Container(
-                  width: 14,
-                  height: 14,
-                  decoration: BoxDecoration(
-                    color: _statusColor(campaign.status),
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                _StatusPill(status: campaign.status),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    '${_typeText(campaign)} · ${campaign.typeLabel}',
+            Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(
+                color: _statusColor(campaign.status),
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    campaign.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: muted,
+                      color: primary,
                       fontSize: 16,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  'Updated ${_relativeUpdatedAt(campaign.updatedAt)}',
-                  style: TextStyle(
-                    color: muted,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 18),
-            Text(
-              campaign.title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: primary,
-                fontSize: 27,
-                height: 1.18,
-                fontWeight: FontWeight.w800,
-                fontFamily: 'Georgia',
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              _cleanText(campaign.description),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: secondary,
-                fontSize: 17,
-                height: 1.55,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-            const SizedBox(height: 24),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
-              decoration: BoxDecoration(
-                color: panel,
-                borderRadius: BorderRadius.circular(28),
-                border: Border.all(color: border),
-              ),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _MetricText(
-                          label: 'Deliverables',
-                          value: _deliverablesSummary(campaign),
-                        ),
-                      ),
-                      const SizedBox(width: 18),
-                      Expanded(
-                        child: _MetricText(
-                          label: 'Match score',
-                          value: _matchScoreText(campaign),
-                          valueColor: const Color(0xFF8CF0C5),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _MetricText(
-                          label: 'Creators',
-                          value:
-                              '${campaign.maxCreators} creator${campaign.maxCreators == 1 ? '' : 's'}',
-                        ),
-                      ),
-                      const SizedBox(width: 18),
-                      Expanded(
-                        child: _MetricText(
-                          label: 'Budget',
-                          value: campaign.budgetLabel,
-                        ),
-                      ),
-                    ],
+                  const SizedBox(height: 4),
+                  Text(
+                    '${campaign.status.toUpperCase()} • ${campaign.budgetLabel} • ${_deliverablesSummary(campaign)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: secondary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 20),
-            Divider(color: border, height: 1),
-            const SizedBox(height: 18),
-            Row(
-              children: [
-                _FooterBadge(
-                  label: campaign.product == null
-                      ? 'Max ${campaign.maxCreators} applicants'
-                      : 'Includes product pack',
-                  isDark: isDark,
-                ),
-                const Spacer(),
-                Text(
-                  'Open preview',
-                  style: TextStyle(
-                    color: primary,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Icon(Icons.chevron_right_rounded, color: primary, size: 24),
-              ],
-            ),
+            const SizedBox(width: 12),
+            Icon(Icons.chevron_right_rounded, color: secondary, size: 20),
           ],
         ),
       ),

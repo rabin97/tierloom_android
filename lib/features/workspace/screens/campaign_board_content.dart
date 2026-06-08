@@ -153,21 +153,21 @@ class _CampaignBoardContentState extends State<CampaignBoardContent> {
           children: [
             Expanded(
               child: Container(
-                height: 56,
+                height: 40,
                 decoration: BoxDecoration(
                   color: controlFill,
-                  borderRadius: BorderRadius.circular(28),
+                  borderRadius: BorderRadius.circular(999),
                   border: Border.all(color: controlBorder),
                 ),
                 child: TextField(
-                  style: TextStyle(fontSize: 17, color: boardText),
+                  style: TextStyle(fontSize: 15, color: boardText),
                   cursorColor: const Color(0xFF23D6A7),
                   decoration: InputDecoration(
                     hintText: 'Search campaigns...',
-                    hintStyle: TextStyle(color: mutedText),
-                    prefixIcon: Icon(Icons.search, size: 24, color: mutedText),
+                    hintStyle: TextStyle(color: mutedText, fontSize: 15),
+                    prefixIcon: Icon(Icons.search, size: 20, color: mutedText),
                     border: InputBorder.none,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 15),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 10),
                   ),
                   onChanged: (val) {
                     setState(() {
@@ -277,7 +277,7 @@ class _CampaignBoardContentState extends State<CampaignBoardContent> {
             physics: const NeverScrollableScrollPhysics(),
             padding: EdgeInsets.zero,
             itemCount: _filteredCampaigns.length,
-            separatorBuilder: (context, index) => const SizedBox(height: 16),
+            separatorBuilder: (context, index) => const SizedBox(height: 8),
             itemBuilder: (context, index) {
               final campaign = _filteredCampaigns[index];
               return WorkspaceCampaignCard(
@@ -324,14 +324,14 @@ class _RoundBoardButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return IconButton(
       onPressed: onPressed,
-      icon: Icon(icon),
+      icon: Icon(icon, size: 20),
       tooltip: tooltip,
       style: IconButton.styleFrom(
-        fixedSize: const Size.square(56),
+        fixedSize: const Size.square(40),
         backgroundColor: background,
         foregroundColor: foreground,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(28),
+          borderRadius: BorderRadius.circular(20),
           side: BorderSide(color: border),
         ),
       ),

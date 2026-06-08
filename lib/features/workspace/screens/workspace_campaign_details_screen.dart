@@ -82,12 +82,12 @@ class _WorkspaceCampaignDetailsScreenState
     return Scaffold(
       backgroundColor: palette.background,
       appBar: AppBar(
-        toolbarHeight: 86,
+        toolbarHeight: 60,
         backgroundColor: palette.background,
         surfaceTintColor: Colors.transparent,
         foregroundColor: palette.textPrimary,
         elevation: 0,
-        leadingWidth: 72,
+        leadingWidth: 56,
         leading: IconButton(
           onPressed: () => Navigator.of(context).maybePop(),
           icon: const Icon(Icons.close_rounded),
@@ -97,33 +97,66 @@ class _WorkspaceCampaignDetailsScreenState
           'Campaign preview',
           style: AppTextStyles.titleMedium.copyWith(
             color: palette.textSecondary,
-            fontSize: 20,
+            fontSize: 18,
             letterSpacing: 0,
             fontWeight: FontWeight.w800,
           ),
         ),
         actions: [
           Padding(
-            padding: const EdgeInsets.only(right: 22),
-            child: OutlinedButton.icon(
-              onPressed: () {
+            padding: const EdgeInsets.only(right: 16),
+            child: PopupMenuButton<String>(
+              position: PopupMenuPosition.under,
+              onSelected: (value) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Edit campaigns from the web dashboard.'),
-                  ),
+                  SnackBar(content: Text(value)),
                 );
               },
-              icon: const Icon(Icons.edit_outlined, size: 18),
-              label: const Text('Edit'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: palette.textPrimary,
-                side: BorderSide(color: palette.border),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 14,
+              itemBuilder: (context) => [
+                PopupMenuItem(
+                  value: 'Manage applications from the web dashboard.',
+                  child: Row(
+                    children: [
+                      Icon(Icons.people_alt_outlined, color: palette.textPrimary, size: 20),
+                      const SizedBox(width: 12),
+                      const Text('View applications'),
+                    ],
+                  ),
                 ),
-                shape: RoundedRectangleBorder(
+                PopupMenuItem(
+                  value: 'Archive campaign from the web dashboard.',
+                  child: Row(
+                    children: [
+                      Icon(Icons.archive_outlined, color: palette.error, size: 20),
+                      const SizedBox(width: 12),
+                      Text('Archive campaign', style: TextStyle(color: palette.error)),
+                    ],
+                  ),
+                ),
+              ],
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                decoration: BoxDecoration(
+                  border: Border.all(color: palette.border),
                   borderRadius: BorderRadius.circular(999),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Actions',
+                      style: TextStyle(
+                        color: palette.textPrimary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.keyboard_arrow_down,
+                      size: 18,
+                      color: palette.textPrimary,
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -151,7 +184,7 @@ class _WorkspaceCampaignDetailsScreenState
               color: palette.accent,
               onRefresh: _load,
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(36, 36, 36, 32),
+                padding: const EdgeInsets.fromLTRB(16, 24, 16, 32),
                 children: [
                   if (_error != null) ...[
                     _InlineNotice(
@@ -162,19 +195,11 @@ class _WorkspaceCampaignDetailsScreenState
                     const SizedBox(height: 24),
                   ],
                   _HeroBrief(campaign: campaign, palette: palette),
-                  const SizedBox(height: 34),
+                  const SizedBox(height: 24),
                   _StatsCapsule(campaign: campaign, palette: palette),
-                  const SizedBox(height: 30),
+                  const SizedBox(height: 24),
                   _SpecGrid(campaign: campaign, palette: palette),
-                  const SizedBox(height: 34),
-                  _ApplicationsSection(
-                    campaign: campaign,
-                    applications: _applications,
-                    isLoading: _applicationsLoading,
-                    error: _applicationsError,
-                    palette: palette,
-                    onRetry: _load,
-                  ),
+                  const SizedBox(height: 24),
                   if (campaign.dos.isNotEmpty || campaign.donts.isNotEmpty) ...[
                     const SizedBox(height: 36),
                     Divider(color: palette.border, height: 1),
@@ -218,10 +243,9 @@ class _HeroBrief extends StatelessWidget {
           campaign.title,
           style: TextStyle(
             color: palette.textPrimary,
-            fontSize: 42,
+            fontSize: 24,
             height: 1.15,
             fontWeight: FontWeight.w800,
-            fontFamily: 'Georgia',
           ),
         ),
         const SizedBox(height: 24),
@@ -244,7 +268,7 @@ class _BriefText extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: lines.map((line) {
         final trimmed = line.trim();
-        if (trimmed.isEmpty) return const SizedBox(height: 10);
+        if (trimmed.isEmpty) return const SizedBox(height: 4);
         final isBullet = trimmed.startsWith('• ') || trimmed.startsWith('- ');
         final content = isBullet ? trimmed.substring(2).trim() : trimmed;
         final isHeading =
@@ -254,7 +278,7 @@ class _BriefText extends StatelessWidget {
 
         if (isBullet) {
           return Padding(
-            padding: const EdgeInsets.only(left: 10, bottom: 10),
+            padding: const EdgeInsets.only(left: 10, bottom: 4),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -262,7 +286,7 @@ class _BriefText extends StatelessWidget {
                   '•',
                   style: TextStyle(
                     color: palette.textSecondary,
-                    fontSize: 20,
+                    fontSize: 16,
                     height: 1.35,
                   ),
                 ),
@@ -272,7 +296,7 @@ class _BriefText extends StatelessWidget {
                     content,
                     style: TextStyle(
                       color: palette.textSecondary,
-                      fontSize: 21,
+                      fontSize: 15,
                       height: 1.45,
                       fontWeight: FontWeight.w500,
                     ),
@@ -284,12 +308,12 @@ class _BriefText extends StatelessWidget {
         }
 
         return Padding(
-          padding: EdgeInsets.only(bottom: isHeading ? 10 : 12, top: 0),
+          padding: EdgeInsets.only(bottom: isHeading ? 6 : 8, top: 0),
           child: Text(
             content,
             style: TextStyle(
               color: isHeading ? palette.textSecondary : palette.textSecondary,
-              fontSize: isHeading ? 22 : 21,
+              fontSize: isHeading ? 18 : 15,
               height: isHeading ? 1.3 : 1.5,
               fontWeight: isHeading ? FontWeight.w800 : FontWeight.w500,
             ),
@@ -309,31 +333,16 @@ class _StatsCapsule extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(26, 24, 26, 24),
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
       decoration: BoxDecoration(
         color: palette.capsule,
-        borderRadius: BorderRadius.circular(42),
+        borderRadius: BorderRadius.circular(8),
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: _CapsuleMetric(
-              label: 'Deliverables',
-              value: _deliverablesSummary(campaign),
-              palette: palette,
-            ),
-          ),
-          const SizedBox(width: 22),
-          Expanded(
-            child: _CapsuleMetric(
-              label: 'Match score',
-              value: _matchScoreText(campaign),
-              palette: palette,
-              valueColor: const Color(0xFF91F1C4),
-              large: true,
-            ),
-          ),
-        ],
+      child: _CapsuleMetric(
+        label: 'Deliverables',
+        value: _deliverablesSummary(campaign),
+        palette: palette,
       ),
     );
   }
@@ -378,9 +387,9 @@ class _SpecGrid extends StatelessWidget {
       physics: const NeverScrollableScrollPhysics(),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 2,
-        mainAxisSpacing: 28,
-        crossAxisSpacing: 22,
-        childAspectRatio: 2.5,
+        mainAxisSpacing: 18,
+        crossAxisSpacing: 14,
+        childAspectRatio: 2.8,
       ),
       itemBuilder: (context, index) {
         final spec = specs[index];
@@ -413,7 +422,7 @@ class _SpecGrid extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: palette.textPrimary,
-                fontSize: 20,
+                fontSize: 16,
                 height: 1.25,
                 fontWeight: FontWeight.w500,
               ),
@@ -469,7 +478,7 @@ class _ApplicationsSection extends StatelessWidget {
                       'Applications',
                       style: TextStyle(
                         color: palette.textPrimary,
-                        fontSize: 23,
+                        fontSize: 18,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
@@ -478,7 +487,7 @@ class _ApplicationsSection extends StatelessWidget {
                       'Review creator applications on a dedicated page scoped to this campaign.',
                       style: TextStyle(
                         color: palette.textMuted,
-                        fontSize: 18,
+                        fontSize: 15,
                         height: 1.45,
                       ),
                     ),
@@ -549,7 +558,7 @@ class _ApplicationsSection extends StatelessWidget {
                     'No creator applications have been submitted for this campaign yet.',
                     style: TextStyle(
                       color: palette.textSecondary,
-                      fontSize: 20,
+                      fontSize: 16,
                       height: 1.45,
                     ),
                   )
@@ -626,7 +635,7 @@ class _ApplicationRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: palette.textPrimary,
-                        fontSize: 18,
+                        fontSize: 16,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
@@ -650,7 +659,7 @@ class _ApplicationRow extends StatelessWidget {
                 ].join(' · '),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: palette.textMuted, fontSize: 15),
+                style: TextStyle(color: palette.textMuted, fontSize: 14),
               ),
               if (application.pitchMessage != null) ...[
                 const SizedBox(height: 8),
@@ -660,7 +669,7 @@ class _ApplicationRow extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: palette.textSecondary,
-                    fontSize: 16,
+                    fontSize: 14,
                     height: 1.35,
                   ),
                 ),
@@ -715,7 +724,7 @@ class _GuidanceSection extends StatelessWidget {
           'Do\'s and don\'ts',
           style: TextStyle(
             color: palette.textPrimary,
-            fontSize: 22,
+            fontSize: 18,
             fontWeight: FontWeight.w800,
           ),
         ),
@@ -762,7 +771,7 @@ class _ProductSection extends StatelessWidget {
           'Free product',
           style: TextStyle(
             color: palette.textPrimary,
-            fontSize: 22,
+            fontSize: 18,
             fontWeight: FontWeight.w800,
           ),
         ),
@@ -802,7 +811,7 @@ class _ProductSection extends StatelessWidget {
                       product.name,
                       style: TextStyle(
                         color: palette.textPrimary,
-                        fontSize: 22,
+                        fontSize: 18,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
@@ -811,7 +820,7 @@ class _ProductSection extends StatelessWidget {
                       product.description,
                       style: TextStyle(
                         color: palette.textMuted,
-                        fontSize: 19,
+                        fontSize: 15,
                         height: 1.45,
                       ),
                     ),
@@ -864,7 +873,7 @@ class _CapsuleMetric extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
             color: valueColor ?? palette.textPrimary,
-            fontSize: large ? 28 : 20,
+            fontSize: large ? 20 : 16,
             fontWeight: FontWeight.w800,
             height: 1.15,
           ),
@@ -961,7 +970,7 @@ class _GuidancePanel extends StatelessWidget {
             title,
             style: TextStyle(
               color: accent,
-              fontSize: 17,
+              fontSize: 16,
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -976,7 +985,7 @@ class _GuidancePanel extends StatelessWidget {
                     '•',
                     style: TextStyle(
                       color: accent,
-                      fontSize: 24,
+                      fontSize: 18,
                       height: 1.15,
                       fontWeight: FontWeight.w900,
                     ),
@@ -987,7 +996,7 @@ class _GuidancePanel extends StatelessWidget {
                       item,
                       style: TextStyle(
                         color: palette.textSecondary,
-                        fontSize: 20,
+                        fontSize: 15,
                         height: 1.4,
                       ),
                     ),
