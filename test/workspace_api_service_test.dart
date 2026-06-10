@@ -3,6 +3,7 @@ import 'package:tierloom_android/core/network/api_client.dart';
 import 'package:tierloom_android/features/auth/data/auth_models.dart';
 import 'package:tierloom_android/features/auth/data/auth_session_store.dart';
 import 'package:tierloom_android/features/workspace/data/workspace_api_service.dart';
+import 'package:tierloom_android/features/workspace/data/workspace_models.dart';
 
 void main() {
   tearDown(authSessionStore.clear);
@@ -69,6 +70,62 @@ void main() {
     expect(applications.single.status, 'PENDING');
     expect(applications.single.followersCount, 12500);
   });
+
+  test(
+    'createWorkspaceCampaign posts the web-compatible campaign payload',
+    () async {
+      authSessionStore.setSession(_brandSession);
+      final client = _ValueApiClient({'data': _campaignJson});
+      final service = WorkspaceApiService(client: client);
+
+      final campaign = await service.createWorkspaceCampaign(
+        WorkspaceCampaignDraft(
+          title: 'GlowLab reel launch',
+          type: 'SPONSORED_POST',
+          description: 'Create a warm launch reel for a skincare drop.',
+          numberOfReels: 1,
+          numberOfStories: 2,
+          numberOfPosts: 1,
+          numberOfVideos: 0,
+          maxCreators: 2,
+          applicationWindowDays: 3,
+          isPublic: true,
+          deliverableDos: const ['Share the content preview before upload.'],
+          deliverableDonts: const ['Avoid featuring competing brands.'],
+          budgetMax: 12000,
+          requiredNiches: const ['BEAUTY'],
+          targetPlatforms: const ['INSTAGRAM'],
+          requiredContentTypes: const ['REEL'],
+          requiredLanguages: const ['English'],
+        ),
+      );
+
+      expect(client.requestedPath, 'campaigns');
+      expect(client.requestedToken, 'access-token');
+      expect(client.requestedBody?['title'], 'GlowLab reel launch');
+      expect(client.requestedBody?['type'], 'SPONSORED_POST');
+      expect(client.requestedBody?['budgetMax'], 12000);
+      expect(client.requestedBody?['requiredNiches'], ['BEAUTY']);
+      expect(client.requestedBody?['targetPlatforms'], ['INSTAGRAM']);
+      expect(client.requestedBody?['requiredContentTypes'], ['REEL']);
+      expect(client.requestedBody?['requiredLanguages'], ['English']);
+      expect(client.requestedBody?['deliverablesDescription'], contains('dos'));
+      expect(campaign.id, 'campaign-1');
+    },
+  );
+
+  test('publishWorkspaceCampaign calls the publish endpoint', () async {
+    authSessionStore.setSession(_brandSession);
+    final client = _ValueApiClient({'data': _campaignJson});
+    final service = WorkspaceApiService(client: client);
+
+    final campaign = await service.publishWorkspaceCampaign('campaign-1');
+
+    expect(client.requestedPath, 'campaigns/campaign-1/publish');
+    expect(client.requestedToken, 'access-token');
+    expect(client.requestedBody, isEmpty);
+    expect(campaign.id, 'campaign-1');
+  });
 }
 
 class _ValueApiClient extends ApiClient {
@@ -77,6 +134,7 @@ class _ValueApiClient extends ApiClient {
   final Object? value;
   String? requestedPath;
   String? requestedToken;
+  Map<String, dynamic>? requestedBody;
 
   @override
   void close() {}
@@ -100,6 +158,31 @@ class _ValueApiClient extends ApiClient {
   }) async {
     requestedPath = path;
     requestedToken = bearerToken;
+    return Map<String, dynamic>.from(value as Map);
+  }
+
+  @override
+  Future<Map<String, dynamic>> postJson(
+    String path, {
+    required Map<String, dynamic> body,
+    Map<String, String?> queryParameters = const {},
+    String? bearerToken,
+  }) async {
+    requestedPath = path;
+    requestedToken = bearerToken;
+    requestedBody = body;
+    return Map<String, dynamic>.from(value as Map);
+  }
+
+  @override
+  Future<Map<String, dynamic>> patchJson(
+    String path, {
+    required Map<String, dynamic> body,
+    String? bearerToken,
+  }) async {
+    requestedPath = path;
+    requestedToken = bearerToken;
+    requestedBody = body;
     return Map<String, dynamic>.from(value as Map);
   }
 }

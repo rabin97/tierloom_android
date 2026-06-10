@@ -21,9 +21,27 @@ abstract class WorkspaceRepository {
 
   Future<CampaignRecord> fetchWorkspaceCampaign(String campaignId);
 
+  Future<CampaignRecord> createWorkspaceCampaign(WorkspaceCampaignDraft draft);
+
+  Future<CampaignRecord> publishWorkspaceCampaign(String campaignId);
+
   Future<List<WorkspaceCampaignApplication>> fetchCampaignApplications(
     String campaignId,
   );
+
+  Future<WorkspacePayouts> fetchWorkspacePayouts({
+    String status = 'ALL',
+    String? query,
+    String? cursor,
+    int limit = 50,
+  });
+
+  Future<WorkspaceSettings> fetchWorkspaceSettings(String workspaceId);
+
+  Future<WorkspaceSettings> updateWorkspaceSettings({
+    required String workspaceId,
+    required WorkspaceNotificationPreferences notificationPreferences,
+  });
 
   void close();
 }
@@ -105,6 +123,44 @@ class WorkspaceApiService implements WorkspaceRepository {
   }
 
   @override
+  Future<CampaignRecord> createWorkspaceCampaign(
+    WorkspaceCampaignDraft draft,
+  ) async {
+    final response = await _authorizedRequest(
+      () => _client.postJson(
+        'campaigns',
+        body: draft.toJson(),
+        bearerToken: _accessToken,
+      ),
+    );
+    final campaign = CampaignRecord.fromJson(response);
+    if (campaign == null) {
+      throw const ApiException(
+        'The created campaign response could not be read.',
+      );
+    }
+    return campaign;
+  }
+
+  @override
+  Future<CampaignRecord> publishWorkspaceCampaign(String campaignId) async {
+    final response = await _authorizedRequest(
+      () => _client.patchJson(
+        'campaigns/${Uri.encodeComponent(campaignId)}/publish',
+        body: const {},
+        bearerToken: _accessToken,
+      ),
+    );
+    final campaign = CampaignRecord.fromJson(response);
+    if (campaign == null) {
+      throw const ApiException(
+        'The published campaign response could not be read.',
+      );
+    }
+    return campaign;
+  }
+
+  @override
   Future<List<WorkspaceCampaignApplication>> fetchCampaignApplications(
     String campaignId,
   ) async {
@@ -119,6 +175,54 @@ class WorkspaceApiService implements WorkspaceRepository {
         .map(WorkspaceCampaignApplication.fromJson)
         .whereType<WorkspaceCampaignApplication>()
         .toList();
+  }
+
+  @override
+  Future<WorkspacePayouts> fetchWorkspacePayouts({
+    String status = 'ALL',
+    String? query,
+    String? cursor,
+    int limit = 50,
+  }) async {
+    final response = await _authorizedRequest(
+      () => _client.getJson(
+        'wallet/workspace-payouts',
+        queryParameters: {
+          if (status.isNotEmpty) 'status': status,
+          if (query != null && query.trim().isNotEmpty) 'q': query.trim(),
+          if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
+          'limit': '$limit',
+        },
+        bearerToken: _accessToken,
+      ),
+    );
+    return WorkspacePayouts.fromJson(response);
+  }
+
+  @override
+  Future<WorkspaceSettings> fetchWorkspaceSettings(String workspaceId) async {
+    final response = await _authorizedRequest(
+      () => _client.getJson(
+        'workspace/${Uri.encodeComponent(workspaceId)}/settings',
+        bearerToken: _accessToken,
+      ),
+    );
+    return WorkspaceSettings.fromJson(response);
+  }
+
+  @override
+  Future<WorkspaceSettings> updateWorkspaceSettings({
+    required String workspaceId,
+    required WorkspaceNotificationPreferences notificationPreferences,
+  }) async {
+    final response = await _authorizedRequest(
+      () => _client.patchJson(
+        'workspace/${Uri.encodeComponent(workspaceId)}/settings',
+        body: {'notificationPreferences': notificationPreferences.toJson()},
+        bearerToken: _accessToken,
+      ),
+    );
+    return WorkspaceSettings.fromJson(response);
   }
 
   String get _accessToken {

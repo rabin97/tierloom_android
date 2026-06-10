@@ -7,6 +7,9 @@ import '../data/workspace_api_service.dart';
 import '../data/workspace_models.dart';
 import '../utils/workspace_helpers.dart';
 import 'campaign_board_content.dart';
+import 'workspace_applications_content.dart';
+import 'workspace_settings_content.dart';
+import 'workspace_wallet_payouts_content.dart';
 
 class WorkspaceScreen extends StatefulWidget {
   const WorkspaceScreen({super.key, WorkspaceRepository? repository})
@@ -187,7 +190,10 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
           repository: _repository,
         );
       case 'Applications':
-        return _PlaceholderContent(title: 'Applications', colors: colors);
+        return WorkspaceApplicationsContent(
+          workspaceId: workspaceIdFor(user),
+          repository: _repository,
+        );
       case 'Creator shortlist':
         return _PlaceholderContent(title: 'Creator shortlist', colors: colors);
       case 'Brand records':
@@ -195,9 +201,13 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       case 'Contracts':
         return _PlaceholderContent(title: 'Contracts', colors: colors);
       case 'Wallet & payouts':
-        return _PlaceholderContent(title: 'Wallet & payouts', colors: colors);
+        return WorkspaceWalletPayoutsContent(repository: _repository);
       case 'Settings':
-        return _PlaceholderContent(title: 'Settings', colors: colors);
+        return WorkspaceSettingsContent(
+          workspaceId: workspaceIdFor(user),
+          repository: _repository,
+          user: user,
+        );
       default:
         return _PlaceholderContent(title: 'Coming soon', colors: colors);
     }
@@ -429,58 +439,12 @@ class _WorkspaceOverviewContent extends StatelessWidget {
           _RefreshingPill(colors: colors),
         ],
         const SizedBox(height: 16),
-        GridView.count(
-          crossAxisCount: MediaQuery.sizeOf(context).width >= 680 ? 4 : 2,
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 12,
-          childAspectRatio: MediaQuery.sizeOf(context).width >= 680
-              ? 1.35
-              : 1.05,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          children: [
-            _MetricCard(
-              colors: colors,
-              label: 'Live campaigns',
-              value: '${campaigns.live}',
-              detail:
-                  '${campaigns.draft} draft${campaigns.draft == 1 ? '' : 's'}',
-              tone: colors.accent,
-              icon: Icons.campaign_outlined,
-            ),
-            _MetricCard(
-              colors: colors,
-              label: 'Pending applications',
-              value: '${applications.pending}',
-              detail: applications.pending > 0
-                  ? 'Awaiting review'
-                  : 'All caught up',
-              tone: applications.pending > 5 ? colors.error : colors.success,
-              icon: Icons.assignment_ind_outlined,
-            ),
-            _MetricCard(
-              colors: colors,
-              label: 'Reserved budget',
-              value: formatWorkspaceBudget(
-                campaigns.reservedBudgetMin,
-                campaigns.reservedBudgetMax,
-                campaigns.currency,
-              ),
-              detail: campaigns.reservedBudgetMin > 0
-                  ? 'Across live briefs'
-                  : 'No live budgets',
-              tone: colors.warning,
-              icon: Icons.account_balance_wallet_outlined,
-            ),
-            _MetricCard(
-              colors: colors,
-              label: 'Creator slots',
-              value: '${campaigns.totalCreatorSlots}',
-              detail: '${overview.health.overallScore}/100 health',
-              tone: const Color(0xFF8B5CF6),
-              icon: Icons.groups_outlined,
-            ),
-          ],
+        _MobileWorkspaceStatsPanel(
+          colors: colors,
+          liveCampaigns: campaigns.live,
+          draftCampaigns: campaigns.draft,
+          pendingApplications: applications.pending,
+          creatorSlots: campaigns.totalCreatorSlots,
         ),
         const SizedBox(height: 16),
         _PerformancePanel(
@@ -568,26 +532,25 @@ class _WorkspaceHero extends StatelessWidget {
   }
 }
 
-class _MetricCard extends StatelessWidget {
-  const _MetricCard({
+class _MobileWorkspaceStatsPanel extends StatelessWidget {
+  const _MobileWorkspaceStatsPanel({
     required this.colors,
-    required this.label,
-    required this.value,
-    required this.detail,
-    required this.tone,
-    required this.icon,
+    required this.liveCampaigns,
+    required this.draftCampaigns,
+    required this.pendingApplications,
+    required this.creatorSlots,
   });
 
   final WorkspaceColors colors;
-  final String label;
-  final String value;
-  final String detail;
-  final Color tone;
-  final IconData icon;
+  final int liveCampaigns;
+  final int draftCampaigns;
+  final int pendingApplications;
+  final int creatorSlots;
 
   @override
   Widget build(BuildContext context) {
     return Container(
+      width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: colors.card,
@@ -595,46 +558,155 @@ class _MetricCard extends StatelessWidget {
         border: Border.all(color: colors.border),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(icon, color: tone, size: 18),
-              const Spacer(),
               Container(
-                width: 9,
-                height: 9,
-                decoration: BoxDecoration(color: tone, shape: BoxShape.circle),
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: colors.accent.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(
+                  Icons.dashboard_customize_outlined,
+                  color: colors.accent,
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Campaign operations',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.bodyMedium.copyWith(
+                        color: colors.textPrimary,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 0,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '$draftCampaigns draft${draftCampaigns == 1 ? '' : 's'} ready to refine',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.bodySmall.copyWith(
+                        color: colors.textMuted,
+                        letterSpacing: 0,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Text(
+                '$liveCampaigns',
+                style: AppTextStyles.headlineSmall.copyWith(
+                  color: colors.textPrimary,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 0,
+                ),
               ),
             ],
           ),
-          const Spacer(),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.labelSmall.copyWith(
-              color: colors.textMuted,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.8,
-            ),
+          const SizedBox(height: 14),
+          Divider(color: colors.border, height: 1),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              _MobileWorkspaceStat(
+                colors: colors,
+                label: 'Live',
+                value: liveCampaigns,
+                color: colors.accent,
+                icon: Icons.campaign_outlined,
+              ),
+              const SizedBox(width: 8),
+              _MobileWorkspaceStat(
+                colors: colors,
+                label: 'Pending',
+                value: pendingApplications,
+                color: pendingApplications > 5 ? colors.error : colors.success,
+                icon: Icons.assignment_ind_outlined,
+              ),
+              const SizedBox(width: 8),
+              _MobileWorkspaceStat(
+                colors: colors,
+                label: 'Slots',
+                value: creatorSlots,
+                color: const Color(0xFF8B5CF6),
+                icon: Icons.groups_outlined,
+              ),
+            ],
           ),
-          const SizedBox(height: 6),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              value,
+        ],
+      ),
+    );
+  }
+}
+
+class _MobileWorkspaceStat extends StatelessWidget {
+  const _MobileWorkspaceStat({
+    required this.colors,
+    required this.label,
+    required this.value,
+    required this.color,
+    required this.icon,
+  });
+
+  final WorkspaceColors colors;
+  final String label;
+  final int value;
+  final Color color;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 70),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: color.withValues(alpha: 0.18)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
+              children: [
+                Icon(icon, size: 15, color: color),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.labelSmall.copyWith(
+                      color: colors.textMuted,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            Text(
+              '$value',
               style: AppTextStyles.headlineSmall.copyWith(
                 color: colors.textPrimary,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w900,
                 letterSpacing: 0,
               ),
             ),
-          ),
-          const SizedBox(height: 8),
-          _SoftPill(label: detail, colors: colors, foreground: tone),
-        ],
+          ],
+        ),
       ),
     );
   }

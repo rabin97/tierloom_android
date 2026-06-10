@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../data/workspace_api_service.dart';
 import '../../campaigns/data/campaign_models.dart';
 import '../widgets/workspace_campaign_card.dart';
+import 'workspace_create_campaign_screen.dart';
 import 'workspace_campaign_details_screen.dart';
 
 class CampaignBoardContent extends StatefulWidget {
@@ -194,12 +195,16 @@ class _CampaignBoardContentState extends State<CampaignBoardContent> {
               foreground: isDark ? const Color(0xFF070D16) : Colors.white,
               background: isDark ? Colors.white : const Color(0xFF0F172A),
               border: Colors.transparent,
-              onPressed: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Create campaigns from the web dashboard.'),
+              onPressed: () async {
+                final created = await Navigator.of(context).push<bool>(
+                  MaterialPageRoute<bool>(
+                    builder: (_) => WorkspaceCreateCampaignScreen(
+                      workspaceId: widget.workspaceId,
+                      repository: _repository,
+                    ),
                   ),
                 );
+                if (created == true && mounted) _loadCampaigns();
               },
             ),
           ],

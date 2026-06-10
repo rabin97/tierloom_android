@@ -678,10 +678,170 @@ void main() {
       expect(repository.performanceCalls, ['workspace-1']);
       expect(find.text('GlowLab'), findsWidgets);
       expect(find.text('Brand campaign ops'), findsWidgets);
-      expect(find.text('Live campaigns'), findsOneWidget);
-      expect(find.text('Pending applications'), findsOneWidget);
+      expect(find.text('Campaign operations'), findsOneWidget);
+      expect(find.text('Slots'), findsOneWidget);
+      expect(find.text('Reserved budget'), findsNothing);
       expect(find.text('Recent activity'), findsOneWidget);
       expect(find.text('Review 4 pending applications'), findsOneWidget);
+    } finally {
+      authSessionStore.clear();
+    }
+  });
+
+  testWidgets('Workspace applications screen filters creator applications', (
+    WidgetTester tester,
+  ) async {
+    final repository = _FakeWorkspaceRepository();
+    authSessionStore.setSession(
+      const AuthSession(
+        accessToken: 'access-token',
+        refreshToken: 'refresh-token',
+        user: AuthUser(
+          id: 'brand-user-1',
+          email: 'brand@example.com',
+          username: 'glowlab',
+          firstName: 'Glow',
+          lastName: 'Lab',
+          systemRole: SystemRole.brand,
+          subscriptionTier: SubscriptionTier.free,
+          brandProfile: BrandProfileClaim(
+            id: 'brand-1',
+            workspaceId: 'workspace-1',
+            companyName: 'GlowLab',
+          ),
+        ),
+      ),
+    );
+
+    try {
+      await tester.pumpWidget(
+        MaterialApp(home: WorkspaceScreen(repository: repository)),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Open workspace menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Applications').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Application queue'), findsOneWidget);
+      expect(find.text('Anya Rao'), findsOneWidget);
+      expect(find.text('Mira Shah'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField).last, 'mira');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Mira Shah'), findsOneWidget);
+      expect(find.text('Anya Rao'), findsNothing);
+    } finally {
+      authSessionStore.clear();
+    }
+  });
+
+  testWidgets('Workspace wallet screen renders payout feed', (
+    WidgetTester tester,
+  ) async {
+    final repository = _FakeWorkspaceRepository();
+    authSessionStore.setSession(
+      const AuthSession(
+        accessToken: 'access-token',
+        refreshToken: 'refresh-token',
+        user: AuthUser(
+          id: 'brand-user-1',
+          email: 'brand@example.com',
+          username: 'glowlab',
+          firstName: 'Glow',
+          lastName: 'Lab',
+          systemRole: SystemRole.brand,
+          subscriptionTier: SubscriptionTier.free,
+          brandProfile: BrandProfileClaim(
+            id: 'brand-1',
+            workspaceId: 'workspace-1',
+            companyName: 'GlowLab',
+          ),
+        ),
+      ),
+    );
+
+    try {
+      await tester.pumpWidget(
+        MaterialApp(home: WorkspaceScreen(repository: repository)),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Open workspace menu'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Wallet & payouts'),
+        160,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(find.text('Wallet & payouts').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Escrow & payouts'), findsOneWidget);
+      expect(find.text('Payout feed'), findsOneWidget);
+      expect(find.text('test reel send'), findsOneWidget);
+      expect(find.text('Sourav Dutta  @sourav'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField).last, 'missing');
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('No payouts match the current filters.'),
+        findsOneWidget,
+      );
+    } finally {
+      authSessionStore.clear();
+    }
+  });
+
+  testWidgets('Workspace settings screen renders settings sections', (
+    WidgetTester tester,
+  ) async {
+    final repository = _FakeWorkspaceRepository();
+    authSessionStore.setSession(
+      const AuthSession(
+        accessToken: 'access-token',
+        refreshToken: 'refresh-token',
+        user: AuthUser(
+          id: 'brand-user-1',
+          email: 'brand@example.com',
+          username: 'glowlab',
+          firstName: 'Glow',
+          lastName: 'Lab',
+          systemRole: SystemRole.brand,
+          subscriptionTier: SubscriptionTier.free,
+          brandProfile: BrandProfileClaim(
+            id: 'brand-1',
+            workspaceId: 'workspace-1',
+            companyName: 'GlowLab',
+          ),
+        ),
+      ),
+    );
+
+    try {
+      await tester.pumpWidget(
+        MaterialApp(home: WorkspaceScreen(repository: repository)),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Open workspace menu'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Settings'),
+        180,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(find.text('Settings').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Workspace settings'), findsOneWidget);
+      expect(find.text('Workspace identity'), findsOneWidget);
+      expect(find.text('Notification preferences'), findsOneWidget);
+      expect(find.text('New creator applications'), findsOneWidget);
+      expect(find.text('Campaign defaults'), findsOneWidget);
     } finally {
       authSessionStore.clear();
     }
@@ -1293,7 +1453,7 @@ class _FakeWorkspaceRepository implements WorkspaceRepository {
   Future<List<CampaignRecord>> fetchWorkspaceCampaigns(
     String workspaceId,
   ) async {
-    return [];
+    return [_FakeCampaignRepository._campaign];
   }
 
   @override
@@ -1302,10 +1462,114 @@ class _FakeWorkspaceRepository implements WorkspaceRepository {
   }
 
   @override
+  Future<CampaignRecord> createWorkspaceCampaign(
+    WorkspaceCampaignDraft draft,
+  ) async {
+    return _FakeCampaignRepository._campaign;
+  }
+
+  @override
+  Future<CampaignRecord> publishWorkspaceCampaign(String campaignId) async {
+    return _FakeCampaignRepository._campaign.copyWith();
+  }
+
+  @override
   Future<List<WorkspaceCampaignApplication>> fetchCampaignApplications(
     String campaignId,
   ) async {
-    return const [];
+    return [
+      WorkspaceCampaignApplication(
+        id: 'application-1',
+        status: 'PENDING',
+        creatorName: 'Anya Rao',
+        creatorHandle: '@anya',
+        createdAt: DateTime(2026, 6, 2),
+        primaryPlatform: 'INSTAGRAM',
+        pitchMessage: 'I can create a warm skincare reel.',
+        followersCount: 12500,
+        engagementRate: 4.2,
+        avgRating: 4.8,
+        city: 'Mumbai',
+        country: 'India',
+        careerTier: 'RISING',
+        niches: ['BEAUTY', 'SKINCARE'],
+      ),
+      WorkspaceCampaignApplication(
+        id: 'application-2',
+        status: 'ACCEPTED',
+        creatorName: 'Mira Shah',
+        creatorHandle: '@mira',
+        createdAt: DateTime(2026, 6, 1),
+        primaryPlatform: 'YOUTUBE',
+        followersCount: 8800,
+        engagementRate: 3.1,
+        city: 'Pune',
+        country: 'India',
+        careerTier: 'NEWCOMER',
+        niches: ['BEAUTY'],
+      ),
+    ];
+  }
+
+  @override
+  Future<WorkspacePayouts> fetchWorkspacePayouts({
+    String status = 'ALL',
+    String? query,
+    String? cursor,
+    int limit = 50,
+  }) async {
+    return WorkspacePayouts(
+      summary: const WorkspacePayoutsSummary(
+        totalEscrowAmount: 1,
+        scheduledCount: 0,
+        heldCount: 0,
+        reviewCount: 0,
+        paidCount: 1,
+      ),
+      payouts: [
+        WorkspacePayoutRecord(
+          id: 'payout-1',
+          offerId: 'offer-1',
+          title: 'test reel send',
+          creatorName: 'Sourav Dutta',
+          creatorHandle: '@sourav',
+          status: 'PAID',
+          direction: 'OUTBOUND',
+          dealValue: 22,
+          brandTotalCost: 22,
+          netPayout: 21,
+          currency: 'INR',
+          dueDate: DateTime(2026, 6, 4),
+          lastUpdatedAt: DateTime.now().subtract(const Duration(hours: 2)),
+          nextAction: 'Payout settled',
+          isDisputed: false,
+          offerUrl: '/offers/offer-1',
+        ),
+      ],
+      nextCursor: null,
+      hasMore: false,
+    );
+  }
+
+  @override
+  Future<WorkspaceSettings> fetchWorkspaceSettings(String workspaceId) async {
+    return const WorkspaceSettings(
+      workspaceId: 'workspace-1',
+      notificationPreferences: WorkspaceNotificationPreferences.defaults(),
+      updatedAt: null,
+    );
+  }
+
+  @override
+  Future<WorkspaceSettings> updateWorkspaceSettings({
+    required String workspaceId,
+    required WorkspaceNotificationPreferences notificationPreferences,
+  }) async {
+    return WorkspaceSettings(
+      workspaceId: workspaceId,
+      notificationPreferences: notificationPreferences,
+      updatedAt: DateTime.now(),
+    );
   }
 }
 
