@@ -2,16 +2,19 @@ class SettingsPlan {
   const SettingsPlan({
     required this.tier,
     required this.label,
+    required this.audience,
     required this.priceInr,
   });
 
   final String tier;
   final String label;
+  final String audience;
   final int priceInr;
 
   factory SettingsPlan.fromJson(Map<String, dynamic> json) => SettingsPlan(
     tier: _string(json['tier'], fallback: 'FREE'),
     label: _string(json['label'], fallback: 'Free'),
+    audience: _string(json['audience'], fallback: 'all'),
     priceInr: _int(json['priceInr']),
   );
 }

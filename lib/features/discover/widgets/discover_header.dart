@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_text_styles.dart';
+import '../../auth/data/auth_models.dart';
 import '../../auth/data/auth_session_store.dart';
 import '../utils/discover_colors.dart';
 import 'discover_avatar.dart';
@@ -22,10 +23,12 @@ class DiscoverHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final user = authSessionStore.user;
-    final avatarUrl = user?.avatarUrl;
-    final displayName = user?.displayName.isNotEmpty == true
-        ? user!.displayName
-        : 'Tierloom';
+    final avatarUrl =
+        user?.avatarUrl ??
+        user?.brandProfile?.logoUrl ??
+        user?.agencyProfile?.logoUrl;
+    final displayName = _headerDisplayName(user);
+    final colors = this.colors;
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -124,4 +127,16 @@ class DiscoverHeader extends StatelessWidget {
       ),
     );
   }
+}
+
+String _headerDisplayName(AuthUser? user) {
+  final brandName = user?.brandProfile?.companyName?.trim() ?? '';
+  if (brandName.isNotEmpty) return brandName;
+  final agencyName = user?.agencyProfile?.agencyName?.trim() ?? '';
+  if (agencyName.isNotEmpty) return agencyName;
+  final displayName = user?.displayName.trim() ?? '';
+  if (displayName.isNotEmpty) return displayName;
+  final username = user?.username.trim() ?? '';
+  if (username.isNotEmpty) return username;
+  return 'Tierloom';
 }

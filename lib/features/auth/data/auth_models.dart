@@ -96,6 +96,9 @@ class AuthUser {
     final creatorProfile = json['creatorProfile'];
     final brandProfile = json['brandProfile'];
     final agencyProfile = json['agencyProfile'];
+    final brandProfileJson = _record(brandProfile);
+    final agencyProfileJson = _record(agencyProfile);
+    final creatorProfileJson = _record(creatorProfile);
 
     return AuthUser(
       id: _requiredString(json, 'id'),
@@ -103,21 +106,36 @@ class AuthUser {
       username: _requiredString(json, 'username'),
       firstName: _requiredString(json, 'firstName'),
       lastName: json['lastName'] as String? ?? '',
-      avatarUrl: json['avatarUrl'] as String?,
-      coverImageUrl: json['coverImageUrl'] as String?,
+      avatarUrl: _firstString([
+        json['avatarUrl'],
+        brandProfileJson?['logoUrl'],
+        brandProfileJson?['avatarUrl'],
+        brandProfileJson?['profileImageUrl'],
+        agencyProfileJson?['logoUrl'],
+        agencyProfileJson?['avatarUrl'],
+        agencyProfileJson?['profileImageUrl'],
+        creatorProfileJson?['avatarUrl'],
+        creatorProfileJson?['profileImageUrl'],
+      ]),
+      coverImageUrl: _firstString([
+        json['coverImageUrl'],
+        brandProfileJson?['coverImageUrl'],
+        agencyProfileJson?['coverImageUrl'],
+        creatorProfileJson?['coverImageUrl'],
+      ]),
       systemRole: SystemRole.fromJson(_requiredString(json, 'systemRole')),
       subscriptionTier: SubscriptionTier.fromJson(
         json['subscriptionTier'] as String?,
       ),
-      creatorProfile: creatorProfile is Map<String, dynamic>
-          ? CreatorProfileClaim.fromJson(creatorProfile)
-          : null,
-      brandProfile: brandProfile is Map<String, dynamic>
-          ? BrandProfileClaim.fromJson(brandProfile)
-          : null,
-      agencyProfile: agencyProfile is Map<String, dynamic>
-          ? AgencyProfileClaim.fromJson(agencyProfile)
-          : null,
+      creatorProfile: creatorProfileJson == null
+          ? null
+          : CreatorProfileClaim.fromJson(creatorProfileJson),
+      brandProfile: brandProfileJson == null
+          ? null
+          : BrandProfileClaim.fromJson(brandProfileJson),
+      agencyProfile: agencyProfileJson == null
+          ? null
+          : AgencyProfileClaim.fromJson(agencyProfileJson),
     );
   }
 
@@ -171,12 +189,14 @@ class BrandProfileClaim {
     required this.id,
     this.workspaceId,
     this.companyName,
+    this.logoUrl,
     this.coverImageUrl,
   });
 
   final String id;
   final String? workspaceId;
   final String? companyName;
+  final String? logoUrl;
   final String? coverImageUrl;
 
   factory BrandProfileClaim.fromJson(Map<String, dynamic> json) =>
@@ -184,6 +204,11 @@ class BrandProfileClaim {
         id: _requiredString(json, 'id'),
         workspaceId: json['workspaceId'] as String?,
         companyName: json['companyName'] as String?,
+        logoUrl: _firstString([
+          json['logoUrl'],
+          json['avatarUrl'],
+          json['profileImageUrl'],
+        ]),
         coverImageUrl: json['coverImageUrl'] as String?,
       );
 
@@ -191,6 +216,7 @@ class BrandProfileClaim {
     'id': id,
     'workspaceId': workspaceId,
     'companyName': companyName,
+    'logoUrl': logoUrl,
     'coverImageUrl': coverImageUrl,
   };
 }
@@ -200,12 +226,14 @@ class AgencyProfileClaim {
     required this.id,
     this.workspaceId,
     this.agencyName,
+    this.logoUrl,
     this.coverImageUrl,
   });
 
   final String id;
   final String? workspaceId;
   final String? agencyName;
+  final String? logoUrl;
   final String? coverImageUrl;
 
   factory AgencyProfileClaim.fromJson(Map<String, dynamic> json) =>
@@ -213,6 +241,11 @@ class AgencyProfileClaim {
         id: _requiredString(json, 'id'),
         workspaceId: json['workspaceId'] as String?,
         agencyName: json['agencyName'] as String?,
+        logoUrl: _firstString([
+          json['logoUrl'],
+          json['avatarUrl'],
+          json['profileImageUrl'],
+        ]),
         coverImageUrl: json['coverImageUrl'] as String?,
       );
 
@@ -220,8 +253,19 @@ class AgencyProfileClaim {
     'id': id,
     'workspaceId': workspaceId,
     'agencyName': agencyName,
+    'logoUrl': logoUrl,
     'coverImageUrl': coverImageUrl,
   };
+}
+
+Map<String, dynamic>? _record(Object? value) =>
+    value is Map ? Map<String, dynamic>.from(value) : null;
+
+String? _firstString(List<Object?> values) {
+  for (final value in values) {
+    if (value is String && value.trim().isNotEmpty) return value.trim();
+  }
+  return null;
 }
 
 String _requiredString(Map<String, dynamic> json, String key) {

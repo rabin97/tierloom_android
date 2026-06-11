@@ -27,46 +27,68 @@ class DiscoverAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final abbrev = initials(name);
+    final cleanImageUrl = imageUrl?.trim();
+    final hasImage = cleanImageUrl != null && cleanImageUrl.isNotEmpty;
 
-    return Container(
+    return SizedBox(
       width: size,
       height: size,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: imageUrl == null
-            ? LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: toneGradient(tone),
-              )
-            : null,
-        border: Border.all(color: colors.avatarBorder),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: colors.avatarBorder),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(1),
+          child: ClipOval(
+            child: hasImage
+                ? Image.network(
+                    cleanImageUrl,
+                    width: size,
+                    height: size,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) =>
+                        _AvatarInitials(abbrev: abbrev, size: size, tone: tone),
+                  )
+                : _AvatarInitials(abbrev: abbrev, size: size, tone: tone),
+          ),
+        ),
       ),
-      child: imageUrl == null
-          ? Center(
-              child: Text(
-                abbrev,
-                style: AppTextStyles.titleMedium.copyWith(
-                  color: const Color(0xFF04111F),
-                  fontSize: size * 0.28,
-                  letterSpacing: 0,
-                ),
-              ),
-            )
-          : Image.network(
-              imageUrl!,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => Center(
-                child: Text(
-                  abbrev,
-                  style: AppTextStyles.titleMedium.copyWith(
-                    color: colors.textPrimary,
-                    letterSpacing: 0,
-                  ),
-                ),
-              ),
-            ),
+    );
+  }
+}
+
+class _AvatarInitials extends StatelessWidget {
+  const _AvatarInitials({
+    required this.abbrev,
+    required this.size,
+    required this.tone,
+  });
+
+  final String abbrev;
+  final double size;
+  final DiscoverTone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: toneGradient(tone),
+        ),
+      ),
+      child: Center(
+        child: Text(
+          abbrev,
+          style: AppTextStyles.titleMedium.copyWith(
+            color: const Color(0xFF04111F),
+            fontSize: size * 0.28,
+            letterSpacing: 0,
+          ),
+        ),
+      ),
     );
   }
 }

@@ -331,11 +331,7 @@ class ProfileDashedEmptyBox extends StatelessWidget {
             Text(
               body,
               textAlign: TextAlign.center,
-              style: TextStyle(
-                color: colors.faint,
-                fontSize: 14,
-                height: 1.45,
-              ),
+              style: TextStyle(color: colors.faint, fontSize: 14, height: 1.45),
             ),
             if (action != null) ...[
               const SizedBox(height: 22),
@@ -389,38 +385,94 @@ class ProfileDashedBorderPainter extends CustomPainter {
 // ── Buttons ───────────────────────────────────────────────────────────────────
 
 class ProfilePillButton extends StatelessWidget {
-  const ProfilePillButton({super.key, required this.icon, required this.label});
+  const ProfilePillButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    this.onTap,
+  });
 
   final IconData icon;
   final String label;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final colors = ProfileColors.of(context);
 
-    return Container(
-      decoration: BoxDecoration(
-        color: colors.overlayButton,
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: colors.overlayBorder),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, color: colors.text, size: 16),
-          const SizedBox(width: 8),
-          Text(
-            label,
-            style: TextStyle(
-              color: colors.text,
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-            ),
+        child: Ink(
+          decoration: BoxDecoration(
+            color: colors.overlayButton,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: colors.overlayBorder),
           ),
-        ],
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: colors.text, size: 16),
+              const SizedBox(width: 8),
+              Text(
+                label,
+                style: TextStyle(
+                  color: colors.text,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
+  }
+}
+
+class ProfileCircleIconButton extends StatelessWidget {
+  const ProfileCircleIconButton({
+    super.key,
+    required this.icon,
+    this.tooltip,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String? tooltip;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ProfileColors.of(context);
+    final isEnabled = onTap != null;
+    final button = Material(
+      color: Colors.transparent,
+      shape: const CircleBorder(),
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const CircleBorder(),
+        child: Ink(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: colors.overlayButton.withValues(alpha: isEnabled ? 1 : 0.42),
+            border: Border.all(color: colors.overlayBorder),
+          ),
+          child: Icon(
+            icon,
+            color: isEnabled ? colors.text : colors.muted,
+            size: 18,
+          ),
+        ),
+      ),
+    );
+
+    return tooltip == null ? button : Tooltip(message: tooltip!, child: button);
   }
 }
 
@@ -492,28 +544,6 @@ class ProfileLightButton extends StatelessWidget {
   }
 }
 
-class ProfileCircleIconButton extends StatelessWidget {
-  const ProfileCircleIconButton({super.key, required this.icon});
-
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = ProfileColors.of(context);
-
-    return Container(
-      width: 34,
-      height: 34,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: colors.overlayButton.withValues(alpha: colors.isDark ? 0.42 : 1),
-        border: Border.all(color: colors.overlayBorder),
-      ),
-      child: Icon(icon, color: colors.muted, size: 18),
-    );
-  }
-}
-
 // ── Inline meta / availability ────────────────────────────────────────────────
 
 class ProfileInlineMeta extends StatelessWidget {
@@ -554,10 +584,7 @@ class ProfileOpenToWorkLabel extends StatelessWidget {
       children: [
         CircleAvatar(radius: 4, backgroundColor: color),
         const SizedBox(width: 5),
-        Text(
-          availability.label,
-          style: TextStyle(color: color, fontSize: 14),
-        ),
+        Text(availability.label, style: TextStyle(color: color, fontSize: 14)),
       ],
     );
   }

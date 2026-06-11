@@ -3,6 +3,7 @@ import 'dart:io';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
+import '../../auth/data/auth_models.dart';
 import '../../auth/data/auth_session_store.dart';
 import '../../discover/data/discover_models.dart';
 import 'profile_models.dart';
@@ -35,10 +36,19 @@ class ProfileApiService implements ProfileRepository {
 
   @override
   Future<CreatorProfileDetails> fetchCurrentCreatorProfile() async {
+    final sessionAccountKey = authSessionStore.accountKey;
+    final sessionUser = authSessionStore.user;
+    final token = _accessToken;
+    final path = _currentProfilePathFor(sessionUser);
     final response = await _authorizedRequest(
-      () => _client.getJson('influencer/me', bearerToken: _accessToken),
+      () => _client.getJson(path, bearerToken: token),
     );
-    return CreatorProfileDetails.fromJson(response);
+    if (authSessionStore.accountKey != sessionAccountKey) {
+      throw const ApiException('The signed-in account changed.');
+    }
+    return CreatorProfileDetails.fromJson(
+      _withSessionUserFallback(response, sessionUser),
+    );
   }
 
   @override
@@ -152,6 +162,60 @@ class ProfileAccountMetricsApiService
     }
   }
 }
+
+String _currentProfilePathFor(AuthUser? user) {
+  switch (user?.systemRole) {
+    case SystemRole.brand:
+    case SystemRole.agency:
+    case SystemRole.admin:
+    case SystemRole.moderator:
+      return 'user/me';
+    case SystemRole.creator:
+    case null:
+      return 'influencer/me';
+  }
+}
+
+Map<String, dynamic> _withSessionUserFallback(
+  Map<String, dynamic> response,
+  AuthUser? user,
+) {
+  if (user == null) return response;
+  final sessionUserJson = user.toJson();
+  final data = response['data'];
+  if (data is Map<String, dynamic>) {
+    return {...response, 'data': _mergeUserRecords(sessionUserJson, data)};
+  }
+  return _mergeUserRecords(sessionUserJson, response);
+}
+
+Map<String, dynamic> _mergeUserRecords(
+  Map<String, dynamic> fallback,
+  Map<String, dynamic> primary,
+) {
+  return {
+    ...fallback,
+    ...primary,
+    if (fallback['creatorProfile'] is Map || primary['creatorProfile'] is Map)
+      'creatorProfile': {
+        ...?_jsonRecord(fallback['creatorProfile']),
+        ...?_jsonRecord(primary['creatorProfile']),
+      },
+    if (fallback['brandProfile'] is Map || primary['brandProfile'] is Map)
+      'brandProfile': {
+        ...?_jsonRecord(fallback['brandProfile']),
+        ...?_jsonRecord(primary['brandProfile']),
+      },
+    if (fallback['agencyProfile'] is Map || primary['agencyProfile'] is Map)
+      'agencyProfile': {
+        ...?_jsonRecord(fallback['agencyProfile']),
+        ...?_jsonRecord(primary['agencyProfile']),
+      },
+  };
+}
+
+Map<String, dynamic>? _jsonRecord(Object? value) =>
+    value is Map ? Map<String, dynamic>.from(value) : null;
 
 String? _profileLookupKey(String? username, String? profileId) =>
     _cleanProfileHandle(username) ?? _cleanProfileHandle(profileId);

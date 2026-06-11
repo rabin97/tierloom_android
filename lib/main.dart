@@ -17,7 +17,6 @@ import 'features/auth/data/auth_api_service.dart';
 import 'features/auth/data/auth_session_store.dart';
 import 'features/auth/login_screen.dart';
 import 'features/campaigns/campaigns_screen.dart';
-import 'features/create/content_create_sheet.dart';
 import 'features/create/instagram_post_creator_screen.dart';
 import 'features/discover/data/discover_api_service.dart';
 import 'features/discover/data/discover_models.dart';
@@ -27,17 +26,14 @@ import 'features/discover/discover_screen.dart';
 import 'features/discover/widgets/discover_header.dart';
 import 'features/messaging/messaging_screen.dart';
 import 'features/notifications/notifications_screen.dart';
+import 'features/premium/screens/premium_upgrade_screen.dart';
 import 'features/profile/data/profile_api_service.dart';
 import 'features/profile/data/profile_models.dart';
 import 'features/profile/profile_screen.dart';
 import 'features/settings/screens/settings_screen.dart';
-import 'features/spotlight/data/reel_api_service.dart';
 import 'features/spotlight/data/reel_models.dart';
 import 'features/spotlight/screens/spotlight_screen.dart';
 import 'features/spotlight/utils/reel_share_links.dart';
-import 'features/spotlight/widgets/reel_composer_sheet.dart';
-import 'features/wallet/data/wallet_api_service.dart';
-import 'features/wallet/data/wallet_models.dart';
 import 'features/wallet/screens/wallet_screen.dart';
 import 'features/workspace/utils/workspace_helpers.dart';
 import 'features/workspace/workspace_screen.dart';
@@ -195,7 +191,8 @@ class _AuthBootstrapScreenState extends State<_AuthBootstrapScreen> {
     } catch (error) {
       if (!mounted) return;
       if (error is ApiException && error.isUnauthorized) {
-        authSessionStore.clear();
+        await authSessionStore.clear();
+        if (!mounted) return;
         _openLogin();
         return;
       }
@@ -253,10 +250,13 @@ class _TierloomShellState extends State<TierloomShell> with RouteAware {
   bool _isInboxOpen = false;
   bool _isDiscoverChromeVisible = true;
   bool _isRouteVisible = true;
+  String? _accountKey;
 
   @override
   void initState() {
     super.initState();
+    _accountKey = authSessionStore.accountKey;
+    authSessionStore.addListener(_handleAuthSessionChanged);
     _discoverPostId = widget.initialDiscoverPostId;
     _spotlightReelId = widget.initialSpotlightReelId;
     if (_spotlightReelId != null) _selectedIndex = 1;
@@ -273,9 +273,24 @@ class _TierloomShellState extends State<TierloomShell> with RouteAware {
 
   @override
   void dispose() {
+    authSessionStore.removeListener(_handleAuthSessionChanged);
     tierloomRouteObserver.unsubscribe(this);
     _discoverActionController.dispose();
     super.dispose();
+  }
+
+  void _handleAuthSessionChanged() {
+    final nextAccountKey = authSessionStore.accountKey;
+    if (nextAccountKey == _accountKey) return;
+    setState(() {
+      _accountKey = nextAccountKey;
+      _selectedIndex = 0;
+      _menuDestination = null;
+      _discoverPostId = null;
+      _spotlightReelId = null;
+      _isInboxOpen = false;
+      _isDiscoverChromeVisible = true;
+    });
   }
 
   @override
@@ -303,21 +318,15 @@ class _TierloomShellState extends State<TierloomShell> with RouteAware {
         key: _scaffoldKey,
         appBar: null,
         drawer: _ProfileMenuDrawer(
+          key: ValueKey('profile-menu-${_accountKey ?? 'signed-out'}'),
           activeDestination: _activeProfileDestination,
           onDestinationSelected: _handleProfileMenuSelection,
         ),
-        body: _body,
-        floatingActionButton: _shouldShowCreateFab
-            ? FloatingActionButton(
-                onPressed: _openCreatePostComposer,
-                tooltip: 'Post new content',
-                backgroundColor: const Color(0xFF20C7D9),
-                foregroundColor: Colors.white,
-                elevation: 0,
-                shape: const CircleBorder(),
-                child: const Icon(Icons.add_rounded, size: 32),
-              )
-            : null,
+        body: KeyedSubtree(
+          key: ValueKey('shell-body-${_accountKey ?? 'signed-out'}'),
+          child: _body,
+        ),
+        floatingActionButton: null,
         floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
         bottomNavigationBar: ClipRect(
           child: AnimatedAlign(
@@ -418,19 +427,12 @@ class _TierloomShellState extends State<TierloomShell> with RouteAware {
 
   bool get _shouldShowBottomNavigation =>
       _menuDestination == _ProfileMenuDestination.wallet ||
+          _menuDestination == _ProfileMenuDestination.premium ||
           _menuDestination == _ProfileMenuDestination.settings
       ? false
       : _selectedIndex != 0 ||
             _menuDestination != null ||
             _isDiscoverChromeVisible;
-
-  bool get _shouldShowCreateFab =>
-      _shouldShowBottomNavigation &&
-      !_isInboxOpen &&
-      !(_selectedIndex == 0 && _menuDestination == null && !_isInboxOpen) &&
-      !(_selectedIndex == 1 && _menuDestination == null && !_isInboxOpen) &&
-      !(_selectedIndex == 2 && _menuDestination == null && !_isInboxOpen) &&
-      !(_selectedIndex == 3 && _menuDestination == null && !_isInboxOpen);
 
   _ProfileMenuDestination get _activeProfileDestination {
     if (_menuDestination != null) {
@@ -536,18 +538,6 @@ class _TierloomShellState extends State<TierloomShell> with RouteAware {
     });
   }
 
-  Future<void> _openCreatePostComposer() async {
-    final destination = await ContentCreateSheet.show(context);
-    if (!mounted || destination == null) return;
-
-    switch (destination) {
-      case ContentCreateDestination.discover:
-        _openDiscoverComposer();
-      case ContentCreateDestination.reel:
-        await _openReelComposer();
-    }
-  }
-
   void _openDiscoverComposer() {
     if (_selectedIndex == 0 && _menuDestination == null && !_isInboxOpen) {
       _discoverActionController.openPostComposer();
@@ -563,26 +553,6 @@ class _TierloomShellState extends State<TierloomShell> with RouteAware {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _discoverActionController.openPostComposer();
     });
-  }
-
-  Future<void> _openReelComposer() async {
-    final repository = ReelApiService();
-    try {
-      final reel = await ReelComposerSheet.show(
-        context,
-        repository: repository,
-      );
-      if (!mounted || reel == null) return;
-      setState(() {
-        _selectedIndex = 1;
-        _menuDestination = null;
-        _isInboxOpen = false;
-        _isDiscoverChromeVisible = true;
-        _spotlightReelId = reel.id;
-      });
-    } finally {
-      repository.close();
-    }
   }
 
   Future<void> _openInstagramPostCreator() async {
@@ -638,6 +608,11 @@ class _TierloomShellState extends State<TierloomShell> with RouteAware {
         onBack: () => setState(() => _menuDestination = null),
       );
     }
+    if (destination == _ProfileMenuDestination.premium) {
+      return PremiumUpgradeScreen(
+        onBack: () => setState(() => _menuDestination = null),
+      );
+    }
     if (destination == _ProfileMenuDestination.settings) {
       return SettingsScreen(
         themeController: themeProvider,
@@ -646,6 +621,8 @@ class _TierloomShellState extends State<TierloomShell> with RouteAware {
             setState(() => _menuDestination = _ProfileMenuDestination.profile),
         onOpenWallet: () =>
             setState(() => _menuDestination = _ProfileMenuDestination.wallet),
+        onOpenPremium: () =>
+            setState(() => _menuDestination = _ProfileMenuDestination.premium),
         onSignedOut: _openLoginAfterSessionEnd,
       );
     }
@@ -660,10 +637,11 @@ class _TierloomShellState extends State<TierloomShell> with RouteAware {
   }
 }
 
-enum _ProfileMenuDestination { none, profile, wallet, settings }
+enum _ProfileMenuDestination { none, profile, wallet, premium, settings }
 
 class _ProfileMenuDrawer extends StatefulWidget {
   const _ProfileMenuDrawer({
+    super.key,
     required this.activeDestination,
     required this.onDestinationSelected,
   });
@@ -678,37 +656,45 @@ class _ProfileMenuDrawer extends StatefulWidget {
 class _ProfileMenuDrawerState extends State<_ProfileMenuDrawer> {
   late final ProfileRepository _profileRepository;
   late final ProfileAccountMetricsRepository _metricsRepository;
-  late final WalletRepository _walletRepository;
-  late final Future<_AccountMenuData> _accountFuture;
+  late Future<_AccountMenuData> _accountFuture;
+  String? _accountKey;
 
   @override
   void initState() {
     super.initState();
+    _accountKey = authSessionStore.accountKey;
+    authSessionStore.addListener(_handleAuthSessionChanged);
     _profileRepository = ProfileApiService();
     _metricsRepository = ProfileAccountMetricsApiService();
-    _walletRepository = WalletApiService();
     _accountFuture = _loadAccountData();
   }
 
   @override
   void dispose() {
+    authSessionStore.removeListener(_handleAuthSessionChanged);
     _profileRepository.close();
     _metricsRepository.close();
-    _walletRepository.close();
     super.dispose();
+  }
+
+  void _handleAuthSessionChanged() {
+    final nextAccountKey = authSessionStore.accountKey;
+    if (nextAccountKey == _accountKey) return;
+    setState(() {
+      _accountKey = nextAccountKey;
+      _accountFuture = _loadAccountData();
+    });
   }
 
   Future<_AccountMenuData> _loadAccountData() async {
     final results = await Future.wait<Object?>([
       _loadProfile(),
       _loadProfileViewState(),
-      _loadWallet(),
     ]);
 
     return _AccountMenuData(
       profile: results[0] as CreatorProfileDetails?,
       viewState: results[1] as ProfileViewState?,
-      wallet: results[2] as WalletRecord?,
     );
   }
 
@@ -723,14 +709,6 @@ class _ProfileMenuDrawerState extends State<_ProfileMenuDrawer> {
   Future<ProfileViewState?> _loadProfileViewState() async {
     try {
       return await _metricsRepository.fetchCurrentProfileViewState();
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Future<WalletRecord?> _loadWallet() async {
-    try {
-      return await _walletRepository.fetchWallet();
     } catch (_) {
       return null;
     }
@@ -762,7 +740,6 @@ class _ProfileMenuDrawerState extends State<_ProfileMenuDrawer> {
         final username = _drawerUsernameFor(user, profile);
         final bio = _drawerBioFor(user, profile);
         final avatar = _avatarImageFor(user, profile);
-        final walletSubtitle = _walletPreviewText(account?.wallet, isLoading);
 
         return Drawer(
           width: width,
@@ -835,7 +812,7 @@ class _ProfileMenuDrawerState extends State<_ProfileMenuDrawer> {
                               const SizedBox(height: 18),
                               _ProfileActionTile(
                                 title: 'Wallet',
-                                subtitle: walletSubtitle,
+                                subtitle: 'View balance and transactions',
                                 icon: Icons.account_balance_wallet_outlined,
                                 active:
                                     widget.activeDestination ==
@@ -847,6 +824,24 @@ class _ProfileMenuDrawerState extends State<_ProfileMenuDrawer> {
                                 accent: AppColors.secondary,
                                 onTap: () => widget.onDestinationSelected(
                                   _ProfileMenuDestination.wallet,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              _ProfileActionTile(
+                                title: 'Premium',
+                                subtitle:
+                                    'Upgrade discovery, outreach, and media kit access',
+                                icon: Icons.workspace_premium_outlined,
+                                active:
+                                    widget.activeDestination ==
+                                    _ProfileMenuDestination.premium,
+                                border: border,
+                                surface: chrome,
+                                text: text,
+                                muted: muted,
+                                accent: AppColors.secondary,
+                                onTap: () => widget.onDestinationSelected(
+                                  _ProfileMenuDestination.premium,
                                 ),
                               ),
                             ],
@@ -877,15 +872,10 @@ class _ProfileMenuDrawerState extends State<_ProfileMenuDrawer> {
 }
 
 class _AccountMenuData {
-  const _AccountMenuData({
-    required this.profile,
-    required this.viewState,
-    required this.wallet,
-  });
+  const _AccountMenuData({required this.profile, required this.viewState});
 
   final CreatorProfileDetails? profile;
   final ProfileViewState? viewState;
-  final WalletRecord? wallet;
 }
 
 class _ProfileSummaryCard extends StatelessWidget {
@@ -1365,6 +1355,13 @@ class _ProfileMenuPageMeta {
               'Manage account preferences, sign-in security, notifications, and privacy controls.',
           icon: Icons.settings_outlined,
         );
+      case _ProfileMenuDestination.premium:
+        return const _ProfileMenuPageMeta(
+          title: 'Premium',
+          body:
+              'Upgrade your creator profile with discovery boosts, outreach tools, and brand-building features.',
+          icon: Icons.workspace_premium_outlined,
+        );
       case _ProfileMenuDestination.profile:
       case _ProfileMenuDestination.none:
         return const _ProfileMenuPageMeta(
@@ -1379,6 +1376,10 @@ class _ProfileMenuPageMeta {
 String _displayNameFor(AuthUser? user, {CreatorProfileDetails? profile}) {
   final profileName = profile?.displayName?.trim() ?? '';
   if (profileName.isNotEmpty) return profileName;
+  final brandName = user?.brandProfile?.companyName?.trim() ?? '';
+  if (brandName.isNotEmpty) return brandName;
+  final agencyName = user?.agencyProfile?.agencyName?.trim() ?? '';
+  if (agencyName.isNotEmpty) return agencyName;
   final displayName = user?.displayName.trim() ?? '';
   if (displayName.isNotEmpty) return displayName;
   final username = user?.username.trim() ?? '';
@@ -1451,13 +1452,6 @@ String _formatMetric(num? value) {
     return '${(number / 1000).toStringAsFixed(number >= 10000 ? 0 : 1)}K';
   }
   return number.truncate().toString();
-}
-
-String _walletPreviewText(WalletRecord? wallet, bool isLoading) {
-  if (wallet == null) {
-    return isLoading ? 'Loading available balance' : 'Balance unavailable';
-  }
-  return 'Available ${formatWalletCurrency(wallet.balance, wallet.currency)}';
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

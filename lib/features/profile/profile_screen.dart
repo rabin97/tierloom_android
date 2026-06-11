@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../auth/data/auth_session_store.dart';
+import '../auth/data/auth_models.dart';
 import '../discover/data/discover_models.dart';
 import '../discover/utils/discover_colors.dart';
 import '../discover/widgets/discover_header.dart';
+import 'brand_profile_view.dart';
 import 'data/profile_api_service.dart';
 import 'data/profile_models.dart';
 import 'utils/profile_colors.dart';
@@ -62,12 +64,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
   late bool _ownsToolkitRepository;
   late bool _ownsServicesRepository;
   late bool _ownsProofRepository;
+  String? _accountKey;
+  CreatorProfileDetails? _loadedProfile;
   List<CreatorServicePackage> _servicePackages = const [];
   List<CreatorWorkHighlight> _proofItems = const [];
 
   @override
   void initState() {
     super.initState();
+    _accountKey = authSessionStore.accountKey;
+    authSessionStore.addListener(_handleAuthSessionChanged);
     _configureRepository();
   }
 
@@ -82,23 +88,37 @@ class _ProfileScreenState extends State<ProfileScreen> {
         oldWidget.profileId != widget.profileId ||
         oldWidget.username != widget.username ||
         oldWidget.profileType != widget.profileType) {
-      if (_ownsRepository) _repository.close();
-      if (_ownsActivityRepository) _activityRepository.close();
-      if (_ownsToolkitRepository) _toolkitRepository.close();
-      if (_ownsServicesRepository) _servicesRepository.close();
-      if (_ownsProofRepository) _proofRepository.close();
+      _disposeOwnedRepositories();
       _configureRepository();
     }
   }
 
   @override
   void dispose() {
+    authSessionStore.removeListener(_handleAuthSessionChanged);
+    _disposeOwnedRepositories();
+    super.dispose();
+  }
+
+  void _handleAuthSessionChanged() {
+    final nextAccountKey = authSessionStore.accountKey;
+    if (nextAccountKey == _accountKey) return;
+    _accountKey = nextAccountKey;
+    _disposeOwnedRepositories();
+    setState(() {
+      _loadedProfile = null;
+      _servicePackages = const [];
+      _proofItems = const [];
+      _configureRepository();
+    });
+  }
+
+  void _disposeOwnedRepositories() {
     if (_ownsRepository) _repository.close();
     if (_ownsActivityRepository) _activityRepository.close();
     if (_ownsToolkitRepository) _toolkitRepository.close();
     if (_ownsServicesRepository) _servicesRepository.close();
     if (_ownsProofRepository) _proofRepository.close();
-    super.dispose();
   }
 
   void _configureRepository() {
@@ -119,66 +139,153 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _heroFuture = _profileFuture.then(
       (profile) => ProfileHeroData.fromProfile(
         profile: profile,
-        user: _isOwner ? authSessionStore.user : null,
+        user: _isOwnerForProfile(profile) ? authSessionStore.user : null,
       ),
     );
     _activityFuture = _loadActivity();
-    _toolkitFuture = _isOwner
-        ? _loadToolkit()
-        : _profileFuture.then((profile) => profile.skills);
-    _servicesFuture = _isOwner
-        ? _loadServices()
-        : _profileFuture.then((profile) {
-            _servicePackages = profile.servicePackages;
-            return profile.servicePackages;
-          });
-    _proofFuture = _isOwner
-        ? _loadProof()
-        : _profileFuture.then((profile) {
-            _proofItems = profile.workHighlights;
-            return profile.workHighlights;
-          });
+    _toolkitFuture = _profileFuture.then((profile) {
+      if (_isCreatorOwnerForProfile(profile)) return _loadToolkit();
+      return profile.skills;
+    });
+    _servicesFuture = _profileFuture.then((profile) {
+      if (_isCreatorOwnerForProfile(profile)) return _loadServices();
+      _servicePackages = profile.servicePackages;
+      return profile.servicePackages;
+    });
+    _proofFuture = _profileFuture.then((profile) {
+      if (_isCreatorOwnerForProfile(profile)) return _loadProof();
+      _proofItems = profile.workHighlights;
+      return profile.workHighlights;
+    });
   }
 
   bool get _isPublicRequest =>
       _cleanProfileKey(widget.profileId) != null ||
       _cleanProfileKey(widget.username) != null;
 
-  bool get _isOwner {
+  bool get _isRouteOwner {
     if (!_isPublicRequest) return true;
     final user = authSessionStore.user;
     if (user == null) return false;
 
     final profileId = _cleanProfileKey(widget.profileId);
-    final username = _cleanProfileKey(widget.username);
-    final userId = _cleanProfileKey(user.id);
-    final userName = _cleanProfileKey(user.username);
-    final creatorProfileId = _cleanProfileKey(user.creatorProfile?.id);
-    final brandProfileId = _cleanProfileKey(user.brandProfile?.id);
-    final agencyProfileId = _cleanProfileKey(user.agencyProfile?.id);
-
-    return (profileId != null &&
-            (profileId == userId ||
-                profileId == creatorProfileId ||
-                profileId == brandProfileId ||
-                profileId == agencyProfileId)) ||
-        (username != null && username == userName);
-  }
-
-  Future<CreatorProfileDetails> _loadProfile() {
-    if (_isOwner) return _repository.fetchCurrentCreatorProfile();
-    return _repository.fetchPublicProfile(
-      profileId: widget.profileId,
-      username: widget.username,
-      profileType: widget.profileType,
+    return _matchesOwnerIdentity(
+      profileType: _normalizedProfileType(widget.profileType),
+      profileId: profileId,
+      userId: profileId,
+      username: _cleanProfileKey(widget.username),
+      user: user,
     );
   }
 
+  bool _isOwnerForProfile(CreatorProfileDetails? profile) {
+    if (!_isPublicRequest && profile == null) return true;
+    final user = authSessionStore.user;
+    if (user == null) return false;
+    if (profile == null) return _isRouteOwner;
+    if (profile.isOwnProfile != null) return profile.isOwnProfile!;
+
+    final profileId = _cleanProfileKey(profile.profileId);
+    final userId = _cleanProfileKey(profile.userId);
+    final username = _cleanProfileKey(profile.username);
+    final hasLoadedIdentity =
+        profileId != null || userId != null || username != null;
+
+    if (!hasLoadedIdentity) return _isRouteOwner;
+
+    return _matchesOwnerIdentity(
+      profileType: _normalizedProfileType(
+        profile.profileType ?? widget.profileType,
+      ),
+      profileId: profileId,
+      userId: userId,
+      username: username,
+      user: user,
+    );
+  }
+
+  bool _isCreatorOwnerForProfile(CreatorProfileDetails? profile) =>
+      _isOwnerForProfile(profile) &&
+      authSessionStore.user?.systemRole == SystemRole.creator;
+
+  bool _isWorkspaceOwnerForProfile(CreatorProfileDetails? profile) {
+    final role = authSessionStore.user?.systemRole;
+    return _isOwnerForProfile(profile) &&
+        (role == SystemRole.brand || role == SystemRole.agency);
+  }
+
+  bool _matchesOwnerIdentity({
+    required String profileType,
+    required String? profileId,
+    required String? userId,
+    required String? username,
+    required AuthUser user,
+  }) {
+    final userProfileIds = <String?>[];
+    final userHandles = <String?>[];
+
+    switch (profileType) {
+      case 'BRAND':
+        userProfileIds.add(user.brandProfile?.id);
+        userHandles.add(user.username);
+        break;
+      case 'AGENCY':
+        userProfileIds.add(user.agencyProfile?.id);
+        userHandles.add(user.username);
+        break;
+      case 'CREATOR':
+        userProfileIds.add(user.creatorProfile?.id);
+        userHandles.add(user.creatorProfile?.profileSlug ?? user.username);
+        break;
+      default:
+        userProfileIds.addAll([
+          user.creatorProfile?.id,
+          user.brandProfile?.id,
+          user.agencyProfile?.id,
+        ]);
+        userHandles.addAll([user.username, user.creatorProfile?.profileSlug]);
+        break;
+    }
+
+    return _matchesAny(userId, [user.id]) ||
+        _matchesAny(profileId, userProfileIds) ||
+        _matchesAny(username, userHandles);
+  }
+
+  bool _matchesAny(String? value, Iterable<String?> candidates) {
+    if (value == null) return false;
+    return candidates
+        .map(_cleanProfileKey)
+        .whereType<String>()
+        .any((candidate) => candidate == value);
+  }
+
+  bool _usesBrandProfile(CreatorProfileDetails? profile) {
+    final type = _normalizedProfileType(
+      profile?.profileType ?? widget.profileType,
+    );
+    return _isWorkspaceOwnerForProfile(profile) ||
+        type == 'BRAND' ||
+        type == 'AGENCY';
+  }
+
+  Future<CreatorProfileDetails> _loadProfile() async {
+    final profile = _isRouteOwner
+        ? await _repository.fetchCurrentCreatorProfile()
+        : await _repository.fetchPublicProfile(
+            profileId: widget.profileId,
+            username: widget.username,
+            profileType: widget.profileType,
+          );
+    _loadedProfile = profile;
+    return profile;
+  }
+
   Future<DiscoverFeedPage> _loadActivity() async {
-    var username = _isOwner
+    var username = _isRouteOwner
         ? authSessionStore.user?.username
         : _cleanProfileKey(widget.username);
-    if (!_isOwner && (username == null || username.trim().isEmpty)) {
+    if (!_isRouteOwner && (username == null || username.trim().isEmpty)) {
       final profile = await _profileFuture;
       username = profile.username;
     }
@@ -203,7 +310,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _saveServices(List<CreatorServicePackage> next) async {
-    if (!_isOwner) return;
+    if (!_isCreatorOwnerForProfile(_loadedProfile)) return;
     await _servicesRepository.saveServicePackages(
       previous: _servicePackages,
       next: next,
@@ -221,7 +328,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _saveProof(List<CreatorWorkHighlight> next) async {
-    if (!_isOwner) return;
+    if (!_isCreatorOwnerForProfile(_loadedProfile)) return;
     await _proofRepository.saveWorkHighlights(
       previous: _proofItems,
       next: next,
@@ -236,8 +343,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     final colors = ProfileColors.of(context);
     final fallbackHero = ProfileHeroData.fallback(
-      user: _isOwner ? authSessionStore.user : null,
-      includeImages: _isOwner && widget._repository == null,
+      user: _isRouteOwner ? authSessionStore.user : null,
+      includeImages: _isRouteOwner && widget._repository == null,
     );
 
     return Material(
@@ -251,8 +358,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
               child: FutureBuilder<CreatorProfileDetails>(
                 future: _profileFuture,
                 builder: (context, profileSnapshot) {
-                  if (!_isOwner && profileSnapshot.hasError) {
+                  final isOwner = _isOwnerForProfile(profileSnapshot.data);
+
+                  if (!isOwner && profileSnapshot.hasError) {
                     return const _PublicProfileUnavailableState();
+                  }
+
+                  if (_usesBrandProfile(profileSnapshot.data)) {
+                    return BrandProfileView(
+                      profileFuture: _profileFuture,
+                      activityFuture: _activityFuture,
+                      isOwner: isOwner,
+                    );
                   }
 
                   return SingleChildScrollView(
@@ -267,7 +384,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               isLoading:
                                   snapshot.connectionState ==
                                   ConnectionState.waiting,
-                              isOwner: _isOwner,
+                              isOwner: isOwner,
+                              onEditProfile: () =>
+                                  _showProfileEditorUnavailable(context),
                             );
                           },
                         ),
@@ -281,7 +400,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             return ProfileActivityCard(
                               displayName: displayName,
                               activityFuture: _activityFuture,
-                              isOwner: _isOwner,
+                              isOwner: isOwner,
                             );
                           },
                         ),
@@ -293,13 +412,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ProfileServicesCard(
                           servicesFuture: _servicesFuture,
                           onSave: _saveServices,
-                          isOwner: _isOwner,
+                          isOwner: isOwner,
                         ),
                         const SizedBox(height: 16),
                         ProfileProofCard(
                           proofFuture: _proofFuture,
                           onSave: _saveProof,
-                          isOwner: _isOwner,
+                          isOwner: isOwner,
                         ),
                       ],
                     ),
@@ -338,4 +457,25 @@ String? _cleanProfileKey(String? value) {
       .replaceFirst(RegExp(r'^@'), '')
       .toLowerCase();
   return normalized == null || normalized.isEmpty ? null : normalized;
+}
+
+String _normalizedProfileType(String? value) =>
+    value?.trim().toUpperCase() ?? '';
+
+void _showProfileEditorUnavailable(BuildContext context) {
+  showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Profile editor'),
+      content: const Text(
+        'Profile hero editing is not available in the mobile app yet.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('OK'),
+        ),
+      ],
+    ),
+  );
 }

@@ -998,6 +998,170 @@ void main() {
     }
   });
 
+  testWidgets('Profile screen renders brand profile with brand layout', (
+    WidgetTester tester,
+  ) async {
+    final repository = _FakeBrandProfileRepository();
+    final activityRepository = _FakeProfileActivityRepository();
+    authSessionStore.setSession(
+      const AuthSession(
+        accessToken: 'access-token',
+        refreshToken: 'refresh-token',
+        user: AuthUser(
+          id: 'user-1',
+          email: 'creator@example.com',
+          username: 'api_creator',
+          firstName: 'API',
+          lastName: 'Creator',
+          systemRole: SystemRole.creator,
+          subscriptionTier: SubscriptionTier.free,
+        ),
+      ),
+    );
+
+    try {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ProfileScreen(
+            profileId: 'brand-1',
+            username: 'lunera_beauty',
+            profileType: 'BRAND',
+            repository: repository,
+            activityRepository: activityRepository,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(repository.publicFetchCalls, 1);
+      expect(find.text('Lunera Beauty'), findsWidgets);
+      expect(
+        find.text('Science-backed skincare for modern self-care.'),
+        findsOneWidget,
+      );
+      expect(find.text('About'), findsOneWidget);
+      expect(find.text('Match signals'), findsOneWidget);
+      expect(find.text('Social'), findsOneWidget);
+      expect(find.text('Campaigns'), findsWidgets);
+      expect(find.text('Edit Cover'), findsNothing);
+      expect(find.byIcon(Icons.edit_outlined), findsNothing);
+      expect(find.text('Toolkit'), findsNothing);
+      expect(find.text('Quick Fit'), findsNothing);
+      expect(find.text('Start a post...'), findsNothing);
+    } finally {
+      authSessionStore.clear();
+    }
+  });
+
+  testWidgets(
+    'Profile screen enables owner controls for current brand profile',
+    (WidgetTester tester) async {
+      final repository = _FakeBrandProfileRepository();
+      final activityRepository = _FakeProfileActivityRepository();
+      authSessionStore.setSession(
+        const AuthSession(
+          accessToken: 'access-token',
+          refreshToken: 'refresh-token',
+          user: AuthUser(
+            id: 'brand-user-1',
+            email: 'brand@example.com',
+            username: 'lunera_beauty',
+            firstName: 'Lunera',
+            lastName: 'Beauty',
+            systemRole: SystemRole.brand,
+            subscriptionTier: SubscriptionTier.free,
+            brandProfile: BrandProfileClaim(
+              id: 'brand-1',
+              workspaceId: 'workspace-1',
+              companyName: 'Lunera Beauty',
+            ),
+          ),
+        ),
+      );
+
+      try {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: ProfileScreen(
+              repository: repository,
+              activityRepository: activityRepository,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(repository.currentFetchCalls, 1);
+        expect(repository.publicFetchCalls, 0);
+        expect(find.text('Lunera Beauty'), findsWidgets);
+        expect(find.text('Edit Cover'), findsOneWidget);
+        expect(find.byIcon(Icons.edit_outlined), findsWidgets);
+
+        await tester.tap(find.text('Edit Cover'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Brand editor'), findsOneWidget);
+        expect(
+          find.text(
+            'Brand profile editing is not available in the mobile app yet.',
+          ),
+          findsOneWidget,
+        );
+      } finally {
+        authSessionStore.clear();
+      }
+    },
+  );
+
+  testWidgets('Profile screen hides owner controls for another brand profile', (
+    WidgetTester tester,
+  ) async {
+    final repository = _FakeBrandProfileRepository();
+    final activityRepository = _FakeProfileActivityRepository();
+    authSessionStore.setSession(
+      const AuthSession(
+        accessToken: 'access-token',
+        refreshToken: 'refresh-token',
+        user: AuthUser(
+          id: 'brand-user-2',
+          email: 'brand@example.com',
+          username: 'glowlab',
+          firstName: 'Glow',
+          lastName: 'Lab',
+          systemRole: SystemRole.brand,
+          subscriptionTier: SubscriptionTier.free,
+          brandProfile: BrandProfileClaim(
+            id: 'brand-2',
+            workspaceId: 'workspace-2',
+            companyName: 'GlowLab',
+          ),
+        ),
+      ),
+    );
+
+    try {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ProfileScreen(
+            profileId: 'brand-1',
+            username: 'lunera_beauty',
+            profileType: 'BRAND',
+            repository: repository,
+            activityRepository: activityRepository,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(repository.currentFetchCalls, 0);
+      expect(repository.publicFetchCalls, 1);
+      expect(find.text('Lunera Beauty'), findsWidgets);
+      expect(find.text('Edit Cover'), findsNothing);
+      expect(find.byIcon(Icons.edit_outlined), findsNothing);
+    } finally {
+      authSessionStore.clear();
+    }
+  });
+
   testWidgets('Notifications screen renders API notifications', (
     WidgetTester tester,
   ) async {
@@ -1725,6 +1889,54 @@ class _FakeProfileRepository implements ProfileRepository {
       ],
     );
   }
+}
+
+class _FakeBrandProfileRepository implements ProfileRepository {
+  int currentFetchCalls = 0;
+  int publicFetchCalls = 0;
+
+  @override
+  void close() {}
+
+  @override
+  Future<CreatorProfileDetails> fetchCurrentCreatorProfile() async {
+    currentFetchCalls += 1;
+    return _brandProfile;
+  }
+
+  @override
+  Future<CreatorProfileDetails> fetchPublicProfile({
+    String? username,
+    String? profileId,
+    String? profileType,
+  }) async {
+    publicFetchCalls += 1;
+    return _brandProfile;
+  }
+
+  static const _brandProfile = CreatorProfileDetails(
+    profileId: 'brand-1',
+    userId: 'brand-user-1',
+    username: 'lunera_beauty',
+    displayName: 'Lunera Beauty',
+    profileType: 'BRAND',
+    headline: 'Science-backed skincare for modern self-care.',
+    bio:
+        'Lunera Beauty creates premium skincare and beauty products designed for creators and everyday routines.',
+    city: 'Hyderabad',
+    country: 'India',
+    websiteUrl: 'https://www.lunerabeauty.com',
+    employeeCountLabel: '11-50 employees',
+    foundedYear: '2010',
+    availabilityStatus: 'OPEN',
+    isOpenToWork: true,
+    careerTier: 'MID',
+    languages: [],
+    niches: ['BEAUTY', 'LIFESTYLE'],
+    contentTypes: ['ANNOUNCEMENT'],
+    totalFollowers: 1,
+    completedCampaigns: 0,
+  );
 }
 
 class _FakeProfileActivityRepository implements ProfileActivityRepository {

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'auth_models.dart';
@@ -15,12 +16,14 @@ class AuthSessionStore extends ChangeNotifier {
   );
 
   AuthSession? _session;
+  Future<void> _storageQueue = Future<void>.value();
 
   AuthSession? get session => _session;
   AuthUser? get user => _session?.user;
   String? get accessToken => _session?.accessToken;
   String? get refreshToken => _session?.refreshToken;
   bool get isSignedIn => _session != null;
+  String? get accountKey => _accountKeyFor(_session?.user);
 
   Future<AuthSession?> readStoredSession() async {
     try {
@@ -35,15 +38,25 @@ class AuthSessionStore extends ChangeNotifier {
   }
 
   void setSession(AuthSession session, {bool persist = true}) {
+    final previousAccountKey = accountKey;
     _session = session;
-    if (persist) unawaited(_persist(session));
+    if (previousAccountKey != null && previousAccountKey != accountKey) {
+      _clearImageMemoryCache();
+    }
+    if (persist) {
+      _storageQueue = _storageQueue.then((_) => _persist(session));
+      unawaited(_storageQueue);
+    }
     notifyListeners();
   }
 
-  void clear() {
+  Future<void> clear() async {
+    final hadSession = _session != null;
     _session = null;
-    unawaited(_deleteStoredSession());
+    if (hadSession) _clearImageMemoryCache();
+    _storageQueue = _storageQueue.then((_) => _deleteStoredSession());
     notifyListeners();
+    await _storageQueue;
   }
 
   Future<void> _persist(AuthSession session) async {
@@ -61,4 +74,28 @@ class AuthSessionStore extends ChangeNotifier {
       // Secure storage is unavailable in some test/runtime contexts.
     }
   }
+
+  void _clearImageMemoryCache() {
+    try {
+      final imageCache = PaintingBinding.instance.imageCache;
+      imageCache.clear();
+      imageCache.clearLiveImages();
+    } catch (_) {
+      // Image cache eviction only applies after Flutter bindings are ready.
+    }
+  }
+}
+
+String? _accountKeyFor(AuthUser? user) {
+  if (user == null) return null;
+  final profileId =
+      user.creatorProfile?.id ??
+      user.brandProfile?.id ??
+      user.agencyProfile?.id;
+  return [
+    user.id,
+    user.systemRole.value,
+    profileId ?? '',
+    user.username,
+  ].join('|');
 }

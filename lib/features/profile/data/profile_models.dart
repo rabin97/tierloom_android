@@ -47,22 +47,21 @@ enum ProfileCreatorTier {
 class ProfileFallbacks {
   const ProfileFallbacks._();
 
-  static const coverUrl =
-      'https://tierloom-production.s3.ap-south-1.amazonaws.com/discover/ee9b5de9-21df-49a7-90b4-9c6c8527e2eb/2026/05/25/a822b619-2cb5-4824-b347-3b5ace36f752-web-bg1.jpeg';
-  static const avatarUrl =
-      'https://tierloom-production.s3.ap-south-1.amazonaws.com/discover/ee9b5de9-21df-49a7-90b4-9c6c8527e2eb/2026/05/20/cfdafc88-8166-4d6f-839d-d8a0b698c815-profile.jpeg';
-  static const displayName = 'Rabin Karmakar';
-  static const headline =
-      'Lifestyle & Tech Creator | Reels Storytelling | Brand Campaign Specialist';
-  static const bio = 'Hi how are you all';
-  static const location = 'West Bengal, West Bengal, India';
-  static const languages = ['Hindi', 'English'];
+  static const coverUrl = '';
+  static const avatarUrl = '';
+  static const displayName = 'Tierloom profile';
+  static const headline = '';
+  static const bio = '';
+  static const location = '';
+  static const languages = <String>[];
 }
 
 class CreatorProfileDetails {
   const CreatorProfileDetails({
+    this.profileId,
     this.userId,
     this.username,
+    this.isOwnProfile,
     this.displayName,
     this.avatarUrl,
     this.profileType,
@@ -70,6 +69,9 @@ class CreatorProfileDetails {
     this.headline,
     this.tagline,
     this.bio,
+    this.websiteUrl,
+    this.employeeCountLabel,
+    this.foundedYear,
     this.city,
     this.state,
     this.country,
@@ -92,8 +94,10 @@ class CreatorProfileDetails {
     this.workHighlights = const [],
   });
 
+  final String? profileId;
   final String? userId;
   final String? username;
+  final bool? isOwnProfile;
   final String? displayName;
   final String? avatarUrl;
   final String? profileType;
@@ -101,6 +105,9 @@ class CreatorProfileDetails {
   final String? headline;
   final String? tagline;
   final String? bio;
+  final String? websiteUrl;
+  final String? employeeCountLabel;
+  final String? foundedYear;
   final String? city;
   final String? state;
   final String? country;
@@ -132,6 +139,7 @@ class CreatorProfileDetails {
         root;
     final profileType =
         _displayString(root['profileType']) ??
+        _displayString(root['systemRole']) ??
         _displayString(user?['systemRole']) ??
         _displayString(payload['profileType']);
     final normalizedType = profileType?.toUpperCase();
@@ -139,21 +147,38 @@ class CreatorProfileDetails {
     final availabilityStatus =
         _displayString(payload['availabilityStatus']) ??
         (isBrand ? 'OPEN' : null);
+    final viewerContext = _record(root['viewerContext']);
 
     return CreatorProfileDetails(
-      userId: _displayString(user?['id']) ?? _displayString(payload['userId']),
+      profileId: _firstString([
+        payload['id'],
+        root['profileId'],
+        root['creatorProfileId'],
+        root['brandProfileId'],
+        root['agencyProfileId'],
+      ]),
+      userId:
+          _displayString(user?['id']) ??
+          _displayString(root['userId']) ??
+          _displayString(payload['userId']) ??
+          _displayString(root['id']),
       username:
           _displayString(user?['username']) ??
+          _displayString(root['username']) ??
           _displayString(payload['username']),
+      isOwnProfile: _boolOrNull(viewerContext?['isOwnProfile']),
       displayName: _firstString([
         user?['displayName'],
         _joinName(user?['firstName'], user?['lastName']),
         payload['companyName'],
         payload['agencyName'],
         payload['displayName'],
+        root['displayName'],
+        _joinName(root['firstName'], root['lastName']),
       ]),
       avatarUrl: _firstString([
         user?['avatarUrl'],
+        root['avatarUrl'],
         payload['avatarUrl'],
         payload['logoUrl'],
         payload['profileImageUrl'],
@@ -162,6 +187,7 @@ class CreatorProfileDetails {
       coverImageUrl: _firstString([
         payload['coverImageUrl'],
         user?['coverImageUrl'],
+        root['coverImageUrl'],
       ]),
       headline: _firstString([
         payload['headline'],
@@ -173,6 +199,24 @@ class CreatorProfileDetails {
         payload['bio'],
         payload['description'],
         payload['about'],
+      ]),
+      websiteUrl: _firstString([
+        payload['websiteUrl'],
+        payload['website'],
+        payload['url'],
+        payload['domain'],
+      ]),
+      employeeCountLabel: _firstString([
+        payload['employeeCountLabel'],
+        payload['employeeRange'],
+        payload['companySize'],
+        payload['teamSize'],
+        payload['employees'],
+      ]),
+      foundedYear: _firstString([
+        payload['foundedYear'],
+        payload['foundedIn'],
+        payload['yearFounded'],
       ]),
       city:
           _displayString(payload['city']) ??
@@ -329,6 +373,8 @@ class ProfileHeroData {
   }) {
     final fullName = _firstString([
       profile.displayName,
+      user?.brandProfile?.companyName,
+      user?.agencyProfile?.agencyName,
       user?.displayName,
       user?.username,
       profile.username,
@@ -350,16 +396,10 @@ class ProfileHeroData {
       ]),
       avatarUrl: _firstString([profile.avatarUrl, user?.avatarUrl]),
       fullName: fullName,
-      headline: _firstString([
-        profile.headline,
-        profile.tagline,
-        ProfileFallbacks.headline,
-      ]),
-      bio: _firstString([profile.bio, ProfileFallbacks.bio]),
-      location: location.isNotEmpty ? location : ProfileFallbacks.location,
-      languages: profile.languages.isNotEmpty
-          ? profile.languages
-          : ProfileFallbacks.languages,
+      headline: _firstString([profile.headline, profile.tagline]),
+      bio: _firstString([profile.bio]),
+      location: location,
+      languages: profile.languages,
       availability: availability,
       tier: ProfileCreatorTier.fromCareerTier(profile.careerTier),
       metrics: ProfileMetricData.fromProfile(profile),
@@ -373,14 +413,11 @@ class ProfileHeroData {
     final profile = CreatorProfileDetails(
       headline: ProfileFallbacks.headline,
       bio: ProfileFallbacks.bio,
-      city: 'West Bengal',
-      state: 'West Bengal',
-      country: 'India',
-      availabilityStatus: 'OPEN',
-      isOpenToWork: true,
-      careerTier: 'NEWCOMER',
+      availabilityStatus: 'UNAVAILABLE',
+      isOpenToWork: false,
+      careerTier: null,
       languages: ProfileFallbacks.languages,
-      totalReach: 1,
+      totalReach: 0,
       avgEngagementRate: 0,
       completedCampaigns: 0,
       avgRating: 0,
@@ -392,6 +429,8 @@ class ProfileHeroData {
           ? _firstString([user?.avatarUrl, ProfileFallbacks.avatarUrl])
           : _firstString([user?.avatarUrl]),
       fullName: _firstString([
+        user?.brandProfile?.companyName,
+        user?.agencyProfile?.agencyName,
         user?.displayName,
         user?.username,
         ProfileFallbacks.displayName,
@@ -723,6 +762,16 @@ bool _bool(Object? value) {
   if (value is bool) return value;
   if (value is String) return value.toLowerCase() == 'true';
   return false;
+}
+
+bool? _boolOrNull(Object? value) {
+  if (value is bool) return value;
+  if (value is String) {
+    final normalized = value.trim().toLowerCase();
+    if (normalized == 'true') return true;
+    if (normalized == 'false') return false;
+  }
+  return null;
 }
 
 num? _num(Object? value) {

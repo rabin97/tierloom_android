@@ -12,11 +12,13 @@ class ProfileHeroCard extends StatelessWidget {
     required this.data,
     this.isLoading = false,
     this.isOwner = true,
+    this.onEditProfile,
   });
 
   final ProfileHeroData data;
   final bool isLoading;
   final bool isOwner;
+  final VoidCallback? onEditProfile;
 
   @override
   Widget build(BuildContext context) {
@@ -48,12 +50,13 @@ class ProfileHeroCard extends StatelessWidget {
                 ),
               ),
               if (isOwner)
-                const Positioned(
+                Positioned(
                   right: 14,
                   top: 14,
                   child: ProfilePillButton(
                     icon: Icons.image_outlined,
                     label: 'Edit Cover',
+                    onTap: onEditProfile,
                   ),
                 ),
               Positioned(
@@ -99,7 +102,11 @@ class ProfileHeroCard extends StatelessWidget {
                     ),
                     if (isOwner) ...[
                       const SizedBox(height: 14),
-                      const ProfileCircleIconButton(icon: Icons.edit_outlined),
+                      ProfileCircleIconButton(
+                        icon: Icons.edit_outlined,
+                        tooltip: 'Edit profile',
+                        onTap: onEditProfile,
+                      ),
                     ],
                   ],
                 ),

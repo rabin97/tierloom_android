@@ -17,6 +17,7 @@ class SettingsScreen extends StatefulWidget {
     required this.onBack,
     required this.onOpenProfile,
     required this.onOpenWallet,
+    required this.onOpenPremium,
     required this.onSignedOut,
     SettingsRepository? repository,
   }) : _repository = repository;
@@ -25,6 +26,7 @@ class SettingsScreen extends StatefulWidget {
   final VoidCallback onBack;
   final VoidCallback onOpenProfile;
   final VoidCallback onOpenWallet;
+  final VoidCallback onOpenPremium;
   final VoidCallback onSignedOut;
   final SettingsRepository? _repository;
 
@@ -146,6 +148,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     },
                   ),
                 ),
+              ),
+              _SettingsTile(
+                colors: colors,
+                icon: Icons.workspace_premium_outlined,
+                title: 'Premium',
+                subtitle: 'Upgrade discovery, outreach, and media kit access',
+                onTap: widget.onOpenPremium,
               ),
               _SettingsTile(
                 colors: colors,
@@ -1581,7 +1590,7 @@ class _CloseAccountSettingsPageState extends State<CloseAccountSettingsPage> {
     });
     try {
       await widget.repository.closeAccount();
-      authSessionStore.clear();
+      await authSessionStore.clear();
       widget.onSignedOut();
     } catch (error) {
       if (!mounted) return;
@@ -1620,8 +1629,9 @@ class LogoutSettingsPage extends StatelessWidget {
               backgroundColor: colors.danger,
               foregroundColor: AppColors.white,
             ),
-            onPressed: () {
-              authSessionStore.clear();
+            onPressed: () async {
+              await authSessionStore.clear();
+              if (!context.mounted) return;
               onSignedOut();
             },
             icon: const Icon(Icons.logout_rounded),
