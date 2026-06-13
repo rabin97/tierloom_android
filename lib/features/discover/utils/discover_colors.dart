@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 @immutable
 class DiscoverColors {
@@ -59,6 +60,25 @@ class DiscoverColors {
       textSecondary: Color(0xFFCBD5E1),
       textMuted: Color(0xFF94A3B8),
       accent: Color(0xFF22D3EE),
+    );
+  }
+
+  SystemUiOverlayStyle systemOverlayStyle(
+    BuildContext context, {
+    Color? statusBarColor,
+    Color? navigationBarColor,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final base = isDark
+        ? SystemUiOverlayStyle.light
+        : SystemUiOverlayStyle.dark;
+
+    return base.copyWith(
+      statusBarColor: statusBarColor ?? chrome,
+      systemNavigationBarColor: navigationBarColor ?? background,
+      systemNavigationBarIconBrightness: isDark
+          ? Brightness.light
+          : Brightness.dark,
     );
   }
 }

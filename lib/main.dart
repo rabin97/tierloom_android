@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_quill/flutter_quill.dart';
+import 'package:flutter/services.dart';
 import 'core/platform/app_link_service.dart';
 import 'core/network/api_exception.dart';
 import 'core/providers/theme_provider.dart';
@@ -1280,48 +1281,57 @@ class _ProfileMenuPage extends StatelessWidget {
     final colors = DiscoverColors.of(context);
     final theme = Theme.of(context);
 
-    return Material(
-      color: theme.scaffoldBackgroundColor,
-      child: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            DiscoverHeader(colors: colors),
-            Expanded(
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpacing.pagePadding),
-                  child: Card(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: colors.systemOverlayStyle(
+        context,
+        navigationBarColor: theme.scaffoldBackgroundColor,
+      ),
+      child: Material(
+        color: colors.chrome,
+        child: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              DiscoverHeader(colors: colors),
+              Expanded(
+                child: ColoredBox(
+                  color: theme.scaffoldBackgroundColor,
+                  child: Center(
                     child: Padding(
-                      padding: const EdgeInsets.all(AppSpacing.xl),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            meta.icon,
-                            size: 44,
-                            color: theme.colorScheme.primary,
+                      padding: const EdgeInsets.all(AppSpacing.pagePadding),
+                      child: Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(AppSpacing.xl),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                meta.icon,
+                                size: 44,
+                                color: theme.colorScheme.primary,
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                              Text(
+                                meta.title,
+                                style: theme.textTheme.titleLarge,
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                              Text(
+                                meta.body,
+                                style: theme.textTheme.bodyMedium,
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: AppSpacing.md),
-                          Text(
-                            meta.title,
-                            style: theme.textTheme.titleLarge,
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          Text(
-                            meta.body,
-                            style: theme.textTheme.bodyMedium,
-                            textAlign: TextAlign.center,
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

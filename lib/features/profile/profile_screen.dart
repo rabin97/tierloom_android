@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../auth/data/auth_session_store.dart';
 import '../auth/data/auth_models.dart';
@@ -342,91 +343,101 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = ProfileColors.of(context);
+    final discoverColors = DiscoverColors.of(context);
     final fallbackHero = ProfileHeroData.fallback(
       user: _isRouteOwner ? authSessionStore.user : null,
       includeImages: _isRouteOwner && widget._repository == null,
     );
 
-    return Material(
-      color: colors.page,
-      child: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            DiscoverHeader(colors: DiscoverColors.of(context)),
-            Expanded(
-              child: FutureBuilder<CreatorProfileDetails>(
-                future: _profileFuture,
-                builder: (context, profileSnapshot) {
-                  final isOwner = _isOwnerForProfile(profileSnapshot.data);
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: discoverColors.systemOverlayStyle(
+        context,
+        navigationBarColor: colors.page,
+      ),
+      child: Material(
+        color: discoverColors.chrome,
+        child: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              DiscoverHeader(colors: discoverColors),
+              Expanded(
+                child: ColoredBox(
+                  color: colors.page,
+                  child: FutureBuilder<CreatorProfileDetails>(
+                    future: _profileFuture,
+                    builder: (context, profileSnapshot) {
+                      final isOwner = _isOwnerForProfile(profileSnapshot.data);
 
-                  if (!isOwner && profileSnapshot.hasError) {
-                    return const _PublicProfileUnavailableState();
-                  }
+                      if (!isOwner && profileSnapshot.hasError) {
+                        return const _PublicProfileUnavailableState();
+                      }
 
-                  if (_usesBrandProfile(profileSnapshot.data)) {
-                    return BrandProfileView(
-                      profileFuture: _profileFuture,
-                      activityFuture: _activityFuture,
-                      isOwner: isOwner,
-                    );
-                  }
-
-                  return SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(0, 16, 0, 28),
-                    child: Column(
-                      children: [
-                        FutureBuilder<ProfileHeroData>(
-                          future: _heroFuture,
-                          builder: (context, snapshot) {
-                            return ProfileHeroCard(
-                              data: snapshot.data ?? fallbackHero,
-                              isLoading:
-                                  snapshot.connectionState ==
-                                  ConnectionState.waiting,
-                              isOwner: isOwner,
-                              onEditProfile: () =>
-                                  _showProfileEditorUnavailable(context),
-                            );
-                          },
-                        ),
-                        const SizedBox(height: 16),
-                        FutureBuilder<ProfileHeroData>(
-                          future: _heroFuture,
-                          builder: (context, heroSnapshot) {
-                            final displayName =
-                                heroSnapshot.data?.fullName ??
-                                fallbackHero.fullName;
-                            return ProfileActivityCard(
-                              displayName: displayName,
-                              activityFuture: _activityFuture,
-                              isOwner: isOwner,
-                            );
-                          },
-                        ),
-                        const SizedBox(height: 16),
-                        ProfileToolkitCard(toolkitFuture: _toolkitFuture),
-                        const SizedBox(height: 16),
-                        ProfileQuickFitCard(profileFuture: _profileFuture),
-                        const SizedBox(height: 16),
-                        ProfileServicesCard(
-                          servicesFuture: _servicesFuture,
-                          onSave: _saveServices,
+                      if (_usesBrandProfile(profileSnapshot.data)) {
+                        return BrandProfileView(
+                          profileFuture: _profileFuture,
+                          activityFuture: _activityFuture,
                           isOwner: isOwner,
+                        );
+                      }
+
+                      return SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(0, 16, 0, 28),
+                        child: Column(
+                          children: [
+                            FutureBuilder<ProfileHeroData>(
+                              future: _heroFuture,
+                              builder: (context, snapshot) {
+                                return ProfileHeroCard(
+                                  data: snapshot.data ?? fallbackHero,
+                                  isLoading:
+                                      snapshot.connectionState ==
+                                      ConnectionState.waiting,
+                                  isOwner: isOwner,
+                                  onEditProfile: () =>
+                                      _showProfileEditorUnavailable(context),
+                                );
+                              },
+                            ),
+                            const SizedBox(height: 16),
+                            FutureBuilder<ProfileHeroData>(
+                              future: _heroFuture,
+                              builder: (context, heroSnapshot) {
+                                final displayName =
+                                    heroSnapshot.data?.fullName ??
+                                    fallbackHero.fullName;
+                                return ProfileActivityCard(
+                                  displayName: displayName,
+                                  activityFuture: _activityFuture,
+                                  isOwner: isOwner,
+                                );
+                              },
+                            ),
+                            const SizedBox(height: 16),
+                            ProfileToolkitCard(toolkitFuture: _toolkitFuture),
+                            const SizedBox(height: 16),
+                            ProfileQuickFitCard(profileFuture: _profileFuture),
+                            const SizedBox(height: 16),
+                            ProfileServicesCard(
+                              servicesFuture: _servicesFuture,
+                              onSave: _saveServices,
+                              isOwner: isOwner,
+                            ),
+                            const SizedBox(height: 16),
+                            ProfileProofCard(
+                              proofFuture: _proofFuture,
+                              onSave: _saveProof,
+                              isOwner: isOwner,
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 16),
-                        ProfileProofCard(
-                          proofFuture: _proofFuture,
-                          onSave: _saveProof,
-                          isOwner: isOwner,
-                        ),
-                      ],
-                    ),
-                  );
-                },
+                      );
+                    },
+                  ),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

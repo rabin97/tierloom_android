@@ -10,6 +10,7 @@ import 'campaign_board_content.dart';
 import 'workspace_applications_content.dart';
 import 'workspace_settings_content.dart';
 import 'workspace_wallet_payouts_content.dart';
+import '../../shortlist/screens/creator_shortlist_content.dart';
 
 class WorkspaceScreen extends StatefulWidget {
   const WorkspaceScreen({super.key, WorkspaceRepository? repository})
@@ -195,7 +196,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
           repository: _repository,
         );
       case 'Creator shortlist':
-        return _PlaceholderContent(title: 'Creator shortlist', colors: colors);
+        return const CreatorShortlistContent();
       case 'Brand records':
         return _PlaceholderContent(title: 'Brand records', colors: colors);
       case 'Contracts':

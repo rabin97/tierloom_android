@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../core/theme/app_text_styles.dart';
 import '../../campaigns/data/campaign_api_service.dart';
@@ -122,61 +123,67 @@ class _SearchScreenState extends State<SearchScreen> {
     final colors = DiscoverColors.of(context);
     final hasQuery = _queryController.text.trim().isNotEmpty;
 
-    return Scaffold(
-      backgroundColor: colors.background,
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            _SearchChrome(
-              colors: colors,
-              controller: _queryController,
-              focusNode: _searchFocusNode,
-              onBack: () => Navigator.of(context).pop(),
-              onSubmitted: _submitSearch,
-            ),
-            Expanded(
-              child: CustomScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                slivers: [
-                  SliverToBoxAdapter(child: _buildTabs(colors)),
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
-                    sliver: SliverList.list(
-                      children: [
-                        _buildSummary(colors, hasQuery),
-                        const SizedBox(height: 14),
-                        _buildResults(colors, hasQuery),
-                        if (_result.totalPages > 1) ...[
-                          const SizedBox(height: 14),
-                          _PaginationBar(
-                            colors: colors,
-                            page: _result.page,
-                            totalPages: _result.totalPages,
-                            onPrevious: _result.page <= 1
-                                ? null
-                                : () => _runSearch(
-                                    query: _queryController.text,
-                                    type: _type,
-                                    page: _result.page - 1,
-                                  ),
-                            onNext: _result.page >= _result.totalPages
-                                ? null
-                                : () => _runSearch(
-                                    query: _queryController.text,
-                                    type: _type,
-                                    page: _result.page + 1,
-                                  ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: colors.systemOverlayStyle(context),
+      child: Scaffold(
+        backgroundColor: colors.chrome,
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              _SearchChrome(
+                colors: colors,
+                controller: _queryController,
+                focusNode: _searchFocusNode,
+                onBack: () => Navigator.of(context).pop(),
+                onSubmitted: _submitSearch,
               ),
-            ),
-          ],
+              Expanded(
+                child: ColoredBox(
+                  color: colors.background,
+                  child: CustomScrollView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    slivers: [
+                      SliverToBoxAdapter(child: _buildTabs(colors)),
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+                        sliver: SliverList.list(
+                          children: [
+                            _buildSummary(colors, hasQuery),
+                            const SizedBox(height: 14),
+                            _buildResults(colors, hasQuery),
+                            if (_result.totalPages > 1) ...[
+                              const SizedBox(height: 14),
+                              _PaginationBar(
+                                colors: colors,
+                                page: _result.page,
+                                totalPages: _result.totalPages,
+                                onPrevious: _result.page <= 1
+                                    ? null
+                                    : () => _runSearch(
+                                        query: _queryController.text,
+                                        type: _type,
+                                        page: _result.page - 1,
+                                      ),
+                                onNext: _result.page >= _result.totalPages
+                                    ? null
+                                    : () => _runSearch(
+                                        query: _queryController.text,
+                                        type: _type,
+                                        page: _result.page + 1,
+                                      ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

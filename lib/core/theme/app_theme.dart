@@ -50,11 +50,11 @@ abstract final class AppTheme {
         ),
         systemOverlayStyle: isLight
             ? SystemUiOverlayStyle.dark.copyWith(
-                statusBarColor: Colors.transparent,
+                statusBarColor: cs.surface,
                 systemNavigationBarColor: cs.surface,
               )
             : SystemUiOverlayStyle.light.copyWith(
-                statusBarColor: Colors.transparent,
+                statusBarColor: cs.surface,
                 systemNavigationBarColor: cs.surface,
               ),
         shape: Border(

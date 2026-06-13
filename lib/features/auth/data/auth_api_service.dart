@@ -21,7 +21,13 @@ class AuthApiService {
         'auth/sign-in',
         body: {'email': email.trim().toLowerCase(), 'password': password},
       );
-      return AuthSession.fromJson(response);
+      final session = AuthSession.fromJson(response);
+      final user = await fetchCurrentUser(session.accessToken);
+      return AuthSession(
+        accessToken: session.accessToken,
+        refreshToken: session.refreshToken,
+        user: user,
+      );
     } on ApiException {
       rethrow;
     } on FormatException {

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 
 import '../../../core/platform/native_share_service.dart';
 import '../../../core/theme/app_text_styles.dart';
@@ -660,34 +661,42 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   Widget build(BuildContext context) {
     final colors = DiscoverColors.of(context);
 
-    return Material(
-      color: colors.background,
-      child: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            ClipRect(
-              child: AnimatedAlign(
-                alignment: Alignment.bottomCenter,
-                heightFactor: _isSearchResultPost || _isChromeVisible ? 1 : 0,
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOutCubic,
-                child: _isSearchResultPost
-                    ? _DiscoverResultHeader(
-                        colors: colors,
-                        title: widget._singlePostContextLabel!.trim(),
-                        onBack: () => Navigator.of(context).maybePop(),
-                      )
-                    : DiscoverHeader(
-                        colors: colors,
-                        onSearchTap: _openSearch,
-                        onOpenInbox: widget._onOpenInbox,
-                        onCreate: widget._onCreate,
-                      ),
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: colors.systemOverlayStyle(context),
+      child: Material(
+        color: colors.chrome,
+        child: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              ClipRect(
+                child: AnimatedAlign(
+                  alignment: Alignment.bottomCenter,
+                  heightFactor: _isSearchResultPost || _isChromeVisible ? 1 : 0,
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  child: _isSearchResultPost
+                      ? _DiscoverResultHeader(
+                          colors: colors,
+                          title: widget._singlePostContextLabel!.trim(),
+                          onBack: () => Navigator.of(context).maybePop(),
+                        )
+                      : DiscoverHeader(
+                          colors: colors,
+                          onSearchTap: _openSearch,
+                          onOpenInbox: widget._onOpenInbox,
+                          onCreate: widget._onCreate,
+                        ),
+                ),
               ),
-            ),
-            Expanded(child: _buildFeed(colors)),
-          ],
+              Expanded(
+                child: ColoredBox(
+                  color: colors.background,
+                  child: _buildFeed(colors),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
