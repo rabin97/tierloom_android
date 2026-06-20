@@ -4,6 +4,7 @@ import 'dart:io';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
 import '../../auth/data/auth_models.dart';
+import '../../auth/data/authenticated_api_client.dart';
 import '../../auth/data/auth_session_store.dart';
 import '../../discover/data/discover_models.dart';
 import 'profile_models.dart';
@@ -27,7 +28,7 @@ abstract class ProfileAccountMetricsRepository {
 }
 
 class ProfileApiService implements ProfileRepository {
-  ProfileApiService({ApiClient? client}) : _client = client ?? ApiClient();
+  ProfileApiService({ApiClient? client}) : _client = client ?? authenticatedApiClient();
 
   final ApiClient _client;
 
@@ -121,7 +122,7 @@ class ProfileApiService implements ProfileRepository {
 class ProfileAccountMetricsApiService
     implements ProfileAccountMetricsRepository {
   ProfileAccountMetricsApiService({ApiClient? client})
-    : _client = client ?? ApiClient();
+    : _client = client ?? authenticatedApiClient();
 
   final ApiClient _client;
 
@@ -236,7 +237,7 @@ abstract class ProfileActivityRepository {
 
 class ProfileActivityApiService implements ProfileActivityRepository {
   ProfileActivityApiService({ApiClient? client})
-    : _client = client ?? ApiClient();
+    : _client = client ?? authenticatedApiClient();
 
   final ApiClient _client;
 
@@ -313,7 +314,7 @@ abstract class ProfileToolkitRepository {
 
 class ProfileToolkitApiService implements ProfileToolkitRepository {
   ProfileToolkitApiService({ApiClient? client})
-    : _client = client ?? ApiClient();
+    : _client = client ?? authenticatedApiClient();
 
   final ApiClient _client;
 
@@ -361,7 +362,7 @@ class ProfileToolkitApiService implements ProfileToolkitRepository {
 
 class ProfileServicesApiService implements ProfileServicesRepository {
   ProfileServicesApiService({ApiClient? client})
-    : _client = client ?? ApiClient();
+    : _client = client ?? authenticatedApiClient();
 
   final ApiClient _client;
 
@@ -473,7 +474,7 @@ abstract class ProfileProofRepository {
 }
 
 class ProfileProofApiService implements ProfileProofRepository {
-  ProfileProofApiService({ApiClient? client}) : _client = client ?? ApiClient();
+  ProfileProofApiService({ApiClient? client}) : _client = client ?? authenticatedApiClient();
 
   final ApiClient _client;
 

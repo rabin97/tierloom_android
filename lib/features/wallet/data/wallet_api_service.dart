@@ -3,6 +3,7 @@ import 'dart:io';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
+import '../../auth/data/authenticated_api_client.dart';
 import '../../auth/data/auth_session_store.dart';
 import 'wallet_models.dart';
 
@@ -19,7 +20,8 @@ abstract class WalletRepository {
 }
 
 class WalletApiService implements WalletRepository {
-  WalletApiService({ApiClient? client}) : _client = client ?? ApiClient();
+  WalletApiService({ApiClient? client})
+    : _client = client ?? authenticatedApiClient();
 
   final ApiClient _client;
 

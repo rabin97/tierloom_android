@@ -3,6 +3,7 @@ import 'dart:io';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
+import '../../auth/data/authenticated_api_client.dart';
 import '../../auth/data/auth_session_store.dart';
 import '../../campaigns/data/campaign_models.dart';
 import 'workspace_models.dart';
@@ -47,7 +48,8 @@ abstract class WorkspaceRepository {
 }
 
 class WorkspaceApiService implements WorkspaceRepository {
-  WorkspaceApiService({ApiClient? client}) : _client = client ?? ApiClient();
+  WorkspaceApiService({ApiClient? client})
+    : _client = client ?? authenticatedApiClient();
 
   final ApiClient _client;
 

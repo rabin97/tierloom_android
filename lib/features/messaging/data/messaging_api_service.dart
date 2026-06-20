@@ -3,6 +3,7 @@ import 'dart:io';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
+import '../../auth/data/authenticated_api_client.dart';
 import '../../auth/data/auth_session_store.dart';
 import 'messaging_models.dart';
 
@@ -46,7 +47,8 @@ abstract class MessagingRepository {
 // ─────────────────────────────────────────────────────────────────────────────
 
 class MessagingApiService implements MessagingRepository {
-  MessagingApiService({ApiClient? client}) : _client = client ?? ApiClient();
+  MessagingApiService({ApiClient? client})
+    : _client = client ?? authenticatedApiClient();
 
   final ApiClient _client;
 

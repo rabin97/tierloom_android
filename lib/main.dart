@@ -16,6 +16,7 @@ import 'core/ui/app_text_scale_boundary.dart';
 import 'features/auth/data/auth_models.dart';
 import 'features/auth/data/auth_api_service.dart';
 import 'features/auth/data/auth_session_store.dart';
+import 'features/auth/data/token_refresher.dart';
 import 'features/auth/login_screen.dart';
 import 'features/campaigns/campaigns_screen.dart';
 import 'features/create/instagram_post_creator_screen.dart';
@@ -70,14 +71,25 @@ class _TierloomAppState extends State<TierloomApp> {
   @override
   void initState() {
     super.initState();
+    tokenRefresher.onSessionExpired = _handleSessionExpired;
     WidgetsBinding.instance.addPostFrameCallback((_) => _handleInitialLink());
     _linkSubscription = _appLinks.uriStream.listen(_handleLink);
   }
 
   @override
   void dispose() {
+    if (tokenRefresher.onSessionExpired == _handleSessionExpired) {
+      tokenRefresher.onSessionExpired = null;
+    }
     _linkSubscription?.cancel();
     super.dispose();
+  }
+
+  void _handleSessionExpired() {
+    _navigatorKey.currentState?.pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
+      (_) => false,
+    );
   }
 
   Future<void> _handleInitialLink() async {

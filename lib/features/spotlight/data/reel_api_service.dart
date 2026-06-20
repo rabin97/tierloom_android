@@ -3,6 +3,7 @@ import 'dart:io';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
+import '../../auth/data/authenticated_api_client.dart';
 import '../../auth/data/auth_session_store.dart';
 import 'reel_models.dart';
 
@@ -64,7 +65,8 @@ abstract class ReelFeedRepository {
 }
 
 class ReelApiService implements ReelFeedRepository {
-  ReelApiService({ApiClient? client}) : _client = client ?? ApiClient();
+  ReelApiService({ApiClient? client})
+    : _client = client ?? authenticatedApiClient();
 
   final ApiClient _client;
 

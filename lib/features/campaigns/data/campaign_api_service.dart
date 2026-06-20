@@ -3,6 +3,7 @@ import 'dart:io';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
+import '../../auth/data/authenticated_api_client.dart';
 import '../../auth/data/auth_session_store.dart';
 import 'campaign_models.dart';
 
@@ -24,7 +25,8 @@ abstract class CampaignRepository {
 }
 
 class CampaignApiService implements CampaignRepository {
-  CampaignApiService({ApiClient? client}) : _client = client ?? ApiClient();
+  CampaignApiService({ApiClient? client})
+    : _client = client ?? authenticatedApiClient();
 
   final ApiClient _client;
 

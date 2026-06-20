@@ -3,6 +3,7 @@ import 'dart:io';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
+import '../../auth/data/authenticated_api_client.dart';
 import '../../auth/data/auth_session_store.dart';
 import 'creator_shortlist_models.dart';
 
@@ -32,7 +33,7 @@ abstract class CreatorShortlistRepository {
 
 class CreatorShortlistApiService implements CreatorShortlistRepository {
   CreatorShortlistApiService({ApiClient? client})
-    : _client = client ?? ApiClient();
+    : _client = client ?? authenticatedApiClient();
 
   final ApiClient _client;
 

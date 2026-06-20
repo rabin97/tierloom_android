@@ -6,12 +6,23 @@ import 'api_config.dart';
 import 'api_exception.dart';
 
 class ApiClient {
-  ApiClient({HttpClient? httpClient, Uri? baseUri})
-    : _httpClient = httpClient ?? HttpClient(),
-      _baseUri = baseUri ?? ApiConfig.baseUri;
+  ApiClient({
+    HttpClient? httpClient,
+    Uri? baseUri,
+    this.tokenProvider,
+    this.onUnauthorized,
+  }) : _httpClient = httpClient ?? HttpClient(),
+       _baseUri = baseUri ?? ApiConfig.baseUri;
 
   final HttpClient _httpClient;
   final Uri _baseUri;
+
+  /// Returns the current bearer token for authenticated requests.
+  final String? Function()? tokenProvider;
+
+  /// Called when a 401 is received; should refresh the token. The request is
+  /// then retried once using [tokenProvider] for the fresh token.
+  final Future<void> Function()? onUnauthorized;
 
   void close() => _httpClient.close();
 
@@ -21,21 +32,23 @@ class ApiClient {
     Map<String, String?> queryParameters = const {},
     String? bearerToken,
   }) async {
-    final request = await _httpClient.postUrl(
-      _resolve(path, queryParameters: queryParameters),
-    );
-    request.headers.contentType = ContentType.json;
-    request.headers.set(HttpHeaders.acceptHeader, ContentType.json.mimeType);
-    request.headers.set(HttpHeaders.userAgentHeader, 'TierloomAndroid/1.0');
-    if (bearerToken != null && bearerToken.isNotEmpty) {
-      request.headers.set(
-        HttpHeaders.authorizationHeader,
-        'Bearer $bearerToken',
+    try {
+      return await _doPostJson(
+        path,
+        body: body,
+        queryParameters: queryParameters,
+        token: bearerToken,
+      );
+    } on ApiException catch (e) {
+      if (!e.isUnauthorized || onUnauthorized == null) rethrow;
+      await onUnauthorized!();
+      return _doPostJson(
+        path,
+        body: body,
+        queryParameters: queryParameters,
+        token: tokenProvider?.call(),
       );
     }
-    request.write(jsonEncode(body));
-
-    return _readJsonResponse(request);
   }
 
   Future<Map<String, dynamic>> patchJson(
@@ -43,19 +56,13 @@ class ApiClient {
     required Map<String, dynamic> body,
     String? bearerToken,
   }) async {
-    final request = await _httpClient.patchUrl(_resolve(path));
-    request.headers.contentType = ContentType.json;
-    request.headers.set(HttpHeaders.acceptHeader, ContentType.json.mimeType);
-    request.headers.set(HttpHeaders.userAgentHeader, 'TierloomAndroid/1.0');
-    if (bearerToken != null && bearerToken.isNotEmpty) {
-      request.headers.set(
-        HttpHeaders.authorizationHeader,
-        'Bearer $bearerToken',
-      );
+    try {
+      return await _doPatchJson(path, body: body, token: bearerToken);
+    } on ApiException catch (e) {
+      if (!e.isUnauthorized || onUnauthorized == null) rethrow;
+      await onUnauthorized!();
+      return _doPatchJson(path, body: body, token: tokenProvider?.call());
     }
-    request.write(jsonEncode(body));
-
-    return _readJsonResponse(request);
   }
 
   Future<Map<String, dynamic>> getJson(
@@ -63,19 +70,21 @@ class ApiClient {
     Map<String, String?> queryParameters = const {},
     String? bearerToken,
   }) async {
-    final request = await _httpClient.getUrl(
-      _resolve(path, queryParameters: queryParameters),
-    );
-    request.headers.set(HttpHeaders.acceptHeader, ContentType.json.mimeType);
-    request.headers.set(HttpHeaders.userAgentHeader, 'TierloomAndroid/1.0');
-    if (bearerToken != null && bearerToken.isNotEmpty) {
-      request.headers.set(
-        HttpHeaders.authorizationHeader,
-        'Bearer $bearerToken',
+    try {
+      return await _doGetJson(
+        path,
+        queryParameters: queryParameters,
+        token: bearerToken,
+      );
+    } on ApiException catch (e) {
+      if (!e.isUnauthorized || onUnauthorized == null) rethrow;
+      await onUnauthorized!();
+      return _doGetJson(
+        path,
+        queryParameters: queryParameters,
+        token: tokenProvider?.call(),
       );
     }
-
-    return _readJsonResponse(request);
   }
 
   Future<Object?> getJsonValue(
@@ -83,36 +92,34 @@ class ApiClient {
     Map<String, String?> queryParameters = const {},
     String? bearerToken,
   }) async {
-    final request = await _httpClient.getUrl(
-      _resolve(path, queryParameters: queryParameters),
-    );
-    request.headers.set(HttpHeaders.acceptHeader, ContentType.json.mimeType);
-    request.headers.set(HttpHeaders.userAgentHeader, 'TierloomAndroid/1.0');
-    if (bearerToken != null && bearerToken.isNotEmpty) {
-      request.headers.set(
-        HttpHeaders.authorizationHeader,
-        'Bearer $bearerToken',
+    try {
+      return await _doGetJsonValue(
+        path,
+        queryParameters: queryParameters,
+        token: bearerToken,
+      );
+    } on ApiException catch (e) {
+      if (!e.isUnauthorized || onUnauthorized == null) rethrow;
+      await onUnauthorized!();
+      return _doGetJsonValue(
+        path,
+        queryParameters: queryParameters,
+        token: tokenProvider?.call(),
       );
     }
-
-    return _readJsonValueResponse(request);
   }
 
   Future<Map<String, dynamic>> deleteJson(
     String path, {
     String? bearerToken,
   }) async {
-    final request = await _httpClient.deleteUrl(_resolve(path));
-    request.headers.set(HttpHeaders.acceptHeader, ContentType.json.mimeType);
-    request.headers.set(HttpHeaders.userAgentHeader, 'TierloomAndroid/1.0');
-    if (bearerToken != null && bearerToken.isNotEmpty) {
-      request.headers.set(
-        HttpHeaders.authorizationHeader,
-        'Bearer $bearerToken',
-      );
+    try {
+      return await _doDeleteJson(path, token: bearerToken);
+    } on ApiException catch (e) {
+      if (!e.isUnauthorized || onUnauthorized == null) rethrow;
+      await onUnauthorized!();
+      return _doDeleteJson(path, token: tokenProvider?.call());
     }
-
-    return _readJsonResponse(request);
   }
 
   Future<void> uploadBytes(
@@ -174,6 +181,90 @@ class ApiClient {
       );
     }
   }
+
+  // ── Private request executors ─────────────────────────────────────────────
+
+  Future<Map<String, dynamic>> _doPostJson(
+    String path, {
+    required Map<String, dynamic> body,
+    required Map<String, String?> queryParameters,
+    required String? token,
+  }) async {
+    final request = await _httpClient.postUrl(
+      _resolve(path, queryParameters: queryParameters),
+    );
+    request.headers.contentType = ContentType.json;
+    request.headers.set(HttpHeaders.acceptHeader, ContentType.json.mimeType);
+    request.headers.set(HttpHeaders.userAgentHeader, 'TierloomAndroid/1.0');
+    if (token != null && token.isNotEmpty) {
+      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+    }
+    request.write(jsonEncode(body));
+    return _readJsonResponse(request);
+  }
+
+  Future<Map<String, dynamic>> _doPatchJson(
+    String path, {
+    required Map<String, dynamic> body,
+    required String? token,
+  }) async {
+    final request = await _httpClient.patchUrl(_resolve(path));
+    request.headers.contentType = ContentType.json;
+    request.headers.set(HttpHeaders.acceptHeader, ContentType.json.mimeType);
+    request.headers.set(HttpHeaders.userAgentHeader, 'TierloomAndroid/1.0');
+    if (token != null && token.isNotEmpty) {
+      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+    }
+    request.write(jsonEncode(body));
+    return _readJsonResponse(request);
+  }
+
+  Future<Map<String, dynamic>> _doGetJson(
+    String path, {
+    required Map<String, String?> queryParameters,
+    required String? token,
+  }) async {
+    final request = await _httpClient.getUrl(
+      _resolve(path, queryParameters: queryParameters),
+    );
+    request.headers.set(HttpHeaders.acceptHeader, ContentType.json.mimeType);
+    request.headers.set(HttpHeaders.userAgentHeader, 'TierloomAndroid/1.0');
+    if (token != null && token.isNotEmpty) {
+      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+    }
+    return _readJsonResponse(request);
+  }
+
+  Future<Object?> _doGetJsonValue(
+    String path, {
+    required Map<String, String?> queryParameters,
+    required String? token,
+  }) async {
+    final request = await _httpClient.getUrl(
+      _resolve(path, queryParameters: queryParameters),
+    );
+    request.headers.set(HttpHeaders.acceptHeader, ContentType.json.mimeType);
+    request.headers.set(HttpHeaders.userAgentHeader, 'TierloomAndroid/1.0');
+    if (token != null && token.isNotEmpty) {
+      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+    }
+    return _readJsonValueResponse(request);
+  }
+
+  Future<Map<String, dynamic>> _doDeleteJson(
+    String path, {
+    required String? token,
+  }) async {
+    final request = await _httpClient.deleteUrl(_resolve(path));
+    request.headers.set(HttpHeaders.acceptHeader, ContentType.json.mimeType);
+    request.headers.set(HttpHeaders.userAgentHeader, 'TierloomAndroid/1.0');
+    if (token != null && token.isNotEmpty) {
+      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+    }
+    return _readJsonResponse(request);
+  }
+
+  // ── Response helpers ──────────────────────────────────────────────────────
 
   Stream<List<int>> _trackUploadProgress(
     Stream<List<int>> stream,
